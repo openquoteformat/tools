@@ -118,7 +118,7 @@ node scripts/open-package.mjs <package dir> out.png                 # open a loc
 node scripts/bench.mjs <package dir>...                             # opening and re-evaluation times, in Node and in the browser bundle
 ```
 
-The build embeds the examples of the `spec` repository (and the showcase packages when they exist). The page contains no external
+The build embeds the examples of the `spec` repository (and the showcase package when it exists). The page contains no external
 resource: no CDN, no web font, no analytics. Its Content-Security-Policy allows scripts and styles inline, images from the page, and
 `https:` fetches for the open-by-address feature only.
 

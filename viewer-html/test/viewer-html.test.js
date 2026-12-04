@@ -250,7 +250,7 @@ test('pictogram: box shapes are recognised and drawn', () => {
 });
 test('model: the "from" evaluation and a price delta work on the showcase packages', async () => {
   const { openPackage } = await import('../src/engine.js');
-  const r = await openPackage(folder(join(SPEC, 'examples', 'showcase-en')));
+  const r = await openPackage(folder(join(SPEC, 'examples', 'showcase')));
   assert.equal(r.summary.valid, true);
   const base = freshInput('rs_comfort', {}, r.summary);
   const a = r.engine.evaluate(r.engine.tariff, base);

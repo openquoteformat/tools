@@ -15,7 +15,7 @@ const nodeModules = roots[0];
 const esbuild = await import(pathToFileURL(join(nodeModules, 'esbuild', 'lib', 'main.js')).href);
 
 // the examples of the specification repository, embedded as { id, title, blurb, group, files: { path: text } }:
-// the showcase packages first (when they exist in the checkout), then the smaller examples
+// the showcase package first (when they exist in the checkout), then the smaller examples
 const SMALL = [
   ['pergola', 'Pergola with screens', 'A bioclimatic pergola that holds vertical screens as components: grids, rules and eco-contribution.'],
   ['roller-shutter', 'Roller shutter', 'A made-to-measure shutter with a price grid by height and width, motors and accessories.'],
@@ -43,11 +43,12 @@ function minify(files) {
   return files;
 }
 const examples = [];
-for (const [id, lang] of [['showcase-en', 'en'], ['showcase-fr', 'fr']]) {
-  if (!existsSync(join(spec, id))) continue;
-  const files = minify(readDir(join(spec, id)));
-  const label = JSON.parse(files['tariff.json']).tariff?.label;
-  examples.push({ id, group: 'showcase', language: lang, title: typeof label === 'string' ? label : label?.[lang] ?? label?.en ?? id, blurb: lang === 'fr' ? 'Onze familles de produits, avec leurs options, leurs règles et leurs prix.' : 'Eleven product families with their options, rules and prices.', files });
+if (existsSync(join(spec, 'showcase'))) {
+  // one package for every language: the texts are inline in English and French; the title and blurb follow the interface language
+  const files = minify(readDir(join(spec, 'showcase')));
+  const label = JSON.parse(files['tariff.json']).tariff?.label ?? {};
+  const titles = typeof label === 'string' ? { en: label } : label;
+  examples.push({ id: 'showcase', group: 'showcase', title: titles.en ?? 'showcase', titles, blurb: 'Eleven product families with their options, rules and prices.', blurbs: { en: 'Eleven product families with their options, rules and prices.', fr: 'Onze familles de produits, avec leurs options, leurs règles et leurs prix.' }, files });
 }
 for (const [id, title, blurb] of SMALL) {
   const files = readDir(join(spec, id));

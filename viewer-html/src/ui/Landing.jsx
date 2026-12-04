@@ -17,9 +17,9 @@ export function Landing({ uiLang, onUiLang, onFiles, onUrl, onExample, examples,
   const [url, setUrl] = useState('');
   const showcase = examples.filter((e) => e.group === 'showcase');
   const small = examples.filter((e) => e.group !== 'showcase');
-  // the example opens in the language of the browser when the showcase has it; the visitor can switch
-  const [lang, setLang] = useState(() => (showcase.some((e) => e.language === uiLang) ? uiLang : 'en'));
-  const featured = showcase.find((e) => e.language === lang) ?? showcase[0] ?? small[0];
+  // one showcase package: its title and blurb follow the interface language; the tariff opens in the language of the browser
+  const featured = showcase[0] ?? small[0];
+  const featTitle = featured?.titles?.[uiLang] ?? featured?.title, featBlurb = featured?.blurbs?.[uiLang] ?? featured?.blurb;
   return (
     <main className="landing">
       <div className="seg uiswitch uiswitch--landing" role="group" aria-label={t('ui.language')} title={t('ui.language')}>{UI_LANGS.map((l) => <button key={l} type="button" aria-pressed={l === uiLang} onClick={() => onUiLang(l)}>{l.toUpperCase()}</button>)}</div>
@@ -34,12 +34,11 @@ export function Landing({ uiLang, onUiLang, onFiles, onUrl, onExample, examples,
         <section className="choice choice--example" aria-labelledby="choice-a">
           <p className="eyebrow">{t('landing.startHere')}</p>
           <h2 id="choice-a">{t('landing.openExampleTitle')}</h2>
-          {featured?.language && <p className="choice__tariff mono" lang={featured.language}>{featured.title}</p>}
-          <p lang={featured?.language}>{featured ? featured.blurb : t('landing.exampleFallback')}</p>
+          {featured?.titles && <p className="choice__tariff mono" lang={featured.titles[uiLang] ? uiLang : 'en'}>{featTitle}</p>}
+          <p lang={featured?.blurbs?.[uiLang] ? uiLang : 'en'}>{featured ? featBlurb : t('landing.exampleFallback')}</p>
           <div className="landing__pictos" aria-hidden="true">{DEMO.map((v, i) => <span key={i} dangerouslySetInnerHTML={{ __html: productPictogram(v, 70) }} />)}</div>
           <div className="choice__actions">
             <button className="btn" onClick={() => featured && onExample(featured.id)}><Icon name="cube" size={16} />{t('landing.openExample')}</button>
-            {showcase.length > 1 && <div className="seg" role="group" aria-label={t('landing.exampleLang')}>{showcase.map((e) => <button key={e.id} type="button" aria-pressed={e.language === lang} onClick={() => setLang(e.language)}>{e.language.toUpperCase()}</button>)}</div>}
           </div>
         </section>
         <section className="choice choice--file" aria-labelledby="choice-b">

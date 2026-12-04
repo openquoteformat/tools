@@ -419,7 +419,7 @@ export function OqfViewer(props = {}) {
             <button className="icon-btn" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3])} title={t('theme.title', { theme: t(`theme.${theme}`) })} aria-label={t('theme.label', { theme: t(`theme.${theme}`) })}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'half'} size={18} /></button>
             {!embedded && <div className="top__menu">
               <button className="btn btn--ghost btn--sm" onClick={() => setMenu(!menu)} aria-expanded={menu}><Icon name="folder" size={15} />{t('menu.open')}</button>
-              {menu && <OpenMenu onClose={() => setMenu(false)} onFiles={(l) => { setMenu(false); openFileList(l); }} onUrl={(u) => { setMenu(false); openUrl(u); }} onExample={(id) => { setMenu(false); openExample(id); }} onPickFolder={() => { setMenu(false); pickFolder(); }} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={() => { setMenu(false); reopenFolder(); }} hosted={hosted} />}
+              {menu && <OpenMenu uiLang={uiLang} onClose={() => setMenu(false)} onFiles={(l) => { setMenu(false); openFileList(l); }} onUrl={(u) => { setMenu(false); openUrl(u); }} onExample={(id) => { setMenu(false); openExample(id); }} onPickFolder={() => { setMenu(false); pickFolder(); }} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={() => { setMenu(false); reopenFolder(); }} hosted={hosted} />}
             </div>}
           </div>
           <div className="top__row top__row--tools">
@@ -469,7 +469,7 @@ export function OqfViewer(props = {}) {
 
 function DropOverlay() { return <div className="dropveil" aria-hidden="true"><div><Icon name="upload" size={36} /><strong>{t('drop.title')}</strong></div></div>; }
 
-function OpenMenu({ onClose, onFiles, onUrl, onExample, onPickFolder, canLive, lastFolderName, onReopenFolder, hosted: isHosted }) {
+function OpenMenu({ uiLang, onClose, onFiles, onUrl, onExample, onPickFolder, canLive, lastFolderName, onReopenFolder, hosted: isHosted }) {
   const file = useRef(null), dir = useRef(null);
   const [url, setUrl] = useState('');
   return (
@@ -488,7 +488,7 @@ function OpenMenu({ onClose, onFiles, onUrl, onExample, onPickFolder, canLive, l
           <button className="btn" disabled={!url.trim()}><Icon name="link" size={16} />{t('open.go')}</button>
         </form>
         <h3>{t('open.examples')}</h3>
-        <ul className="picklist">{examples.map((e) => <li key={e.id}><button className="pick" onClick={() => onExample(e.id)}><span className="pick__text"><span>{e.title}{e.language ? ` (${e.language.toUpperCase()})` : ''}</span><small>{e.blurb}</small></span></button></li>)}</ul>
+        <ul className="picklist">{examples.map((e) => <li key={e.id}><button className="pick" onClick={() => onExample(e.id)}><span className="pick__text"><span>{e.titles?.[uiLang] ?? e.title}</span><small>{e.blurbs?.[uiLang] ?? e.blurb}</small></span></button></li>)}</ul>
         {isHosted && <a className="link" href="oqf-viewer.html" download>{t('open.offline')}</a>}
       </div>
     </Sheet>

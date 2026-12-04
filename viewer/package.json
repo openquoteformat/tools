@@ -1,0 +1,11 @@
+{
+  "name": "@openquoteformat/viewer",
+  "version": "0.1.0",
+  "description": "Local web viewer and price bench for OpenQuote Format 0.1 tariffs (zero dependencies)",
+  "type": "module",
+  "main": "src/server.js",
+  "bin": { "oqf-view": "bin/oqf-view.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=22" },
+  "license": "AGPL-3.0-only"
+}

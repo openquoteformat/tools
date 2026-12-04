@@ -1,0 +1,12 @@
+{
+  "name": "@openquoteformat/reader",
+  "version": "0.1.0",
+  "description": "Reference reader for the OpenQuote Format 0.1 specification (zero dependencies)",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": { ".": "./src/index.js", "./browser": "./src/browser.js" },
+  "bin": { "oqf": "bin/oqf.js" },
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=22" },
+  "license": "AGPL-3.0-only"
+}

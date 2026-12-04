@@ -1,0 +1,42 @@
+// Public API of the OpenQuote Format 0.1 reference reader.
+
+import { readFileSync } from 'node:fs';
+import { loadTariff as load } from './definition-fs.js';
+
+export { LoadError, Tariff } from './definition.js';
+export { Decimal } from './decimal.js';
+export { EvaluationError } from './evaluate.js';
+export { compareExpect } from './conformance.js';
+
+/**
+ * Load a tariff: a package directory, a single JSON file, or an object.
+ * @param {string|object} pathOrObject
+ * @param {{ baseDir?: string }} [options]
+ */
+export function loadTariff(pathOrObject, options) {
+  return load(pathOrObject, options);
+}
+
+export { validateTariff } from './validate.js';
+export { evaluate } from './evaluate.js';
+export { applyConditions } from './conditions.js';
+export { runCases } from './conformance.js';
+export { computeVerdict } from './verdict.js';
+export { parseBenchTable, runBench } from './bench.js';
+export { checkOrder, compareResults } from './order.js';
+export { describe } from './describe.js';
+export { effectiveDefinition, choiceValues, labelText, labelResolved } from './definition.js';
+export { tagProblem, isLocaleTag, countryProblem, fallbackChain, truncateTag, Catalogues } from './i18n.js';
+export { checkCatalogue, textEntries, coverage, extractCatalogue } from './translations.js';
+export { parseMessage, formatMessage, MessageSyntaxError } from './icu.js';
+export { listForMarket, productEffect } from './markets.js'; // definition helpers (labels, choice values) for UIs
+export { diffVisual, visualTree } from './visual-diff.js';
+
+/** Read a JSON file. */
+export function readJson(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+// Compiled mode: open once, evaluate fast (see README, "Compiled mode")
+export { compileTariff, CompiledTariff, COMPILE_PHASES, READER_VERSION, COMPILED_FORMAT, catalogueFor, packageHash } from './compile.js';
+export { serializeCompiled, loadCompiled, peekCompiled, isCompiledCurrent } from './compiled-io.js';

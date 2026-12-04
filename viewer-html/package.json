@@ -1,0 +1,39 @@
+{
+  "name": "@openquoteformat/viewer-html",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone single-file HTML viewer for OpenQuote Format 0.1 tariffs",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "AGPL-3.0-only",
+  "main": "dist/oqf-viewer-react.js",
+  "module": "dist/oqf-viewer-react.js",
+  "exports": {
+    ".": {
+      "import": "./dist/oqf-viewer-react.js",
+      "default": "./dist/oqf-viewer-react.js"
+    },
+    "./source": "./src/lib.jsx",
+    "./standalone": "./dist/oqf-viewer.html"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ]
+}

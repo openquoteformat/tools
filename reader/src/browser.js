@@ -1,0 +1,36 @@
+// Browser entry of the reference reader: the same API as index.js minus everything that needs
+// the file system (loading from a path, verdict, readJson). Import this module in a web page.
+//
+//   import { loadTariff, evaluate, describe, diffVisual } from '@openquoteformat/reader/browser';
+//
+// `loadTariff` takes an already parsed object; for a package, pass the parsed `tariff.json` and
+// `{ readInclude }` (a function returning the parsed JSON of an included file).
+
+import { loadTariffObject } from './definition.js';
+
+export { LoadError, Tariff } from './definition.js';
+export { Decimal } from './decimal.js';
+export { EvaluationError } from './evaluate.js';
+export { compareExpect } from './conformance.js';
+export { validateTariff } from './validate.js';
+export { evaluate } from './evaluate.js';
+export { applyConditions } from './conditions.js';
+export { runCases } from './conformance.js';
+export { parseBenchTable, runBench } from './bench.js';
+export { checkOrder, compareResults } from './order.js';
+export { describe } from './describe.js';
+export { effectiveDefinition, choiceValues, labelText, labelResolved } from './definition.js';
+export { tagProblem, isLocaleTag, countryProblem, fallbackChain, truncateTag, Catalogues } from './i18n.js';
+export { checkCatalogue, textEntries, coverage, extractCatalogue } from './translations.js';
+export { parseMessage, formatMessage, MessageSyntaxError } from './icu.js';
+export { listForMarket, productEffect } from './markets.js'; // definition helpers (labels, choice values) for UIs
+export { diffVisual, visualTree } from './visual-diff.js';
+
+/** Loads a tariff from a parsed JSON object. @param {object} doc @param {{readInclude?: (rel: string) => any}} [options] */
+export function loadTariff(doc, options) {
+  return loadTariffObject(doc, options);
+}
+
+// Compiled mode: open once, evaluate fast (see README, "Compiled mode")
+export { compileTariff, CompiledTariff, COMPILE_PHASES, READER_VERSION, COMPILED_FORMAT, catalogueFor, packageHash } from './compile.js';
+export { serializeCompiled, loadCompiled, peekCompiled, isCompiledCurrent } from './compiled-io.js';

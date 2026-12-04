@@ -1,0 +1,483 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import examples from 'virtual:examples';
+import { Icon } from './icons.jsx';
+import { Ctx, Sheet, Seg, Copy, downloadText, Boundary } from './common.jsx';
+import { Landing, Loading } from './Landing.jsx';
+import { Catalogue, Tree } from './Catalogue.jsx';
+import { Configurator } from './Configurator.jsx';
+import { Summary, SummaryBar } from './Summary.jsx';
+import { Cases, Translations, JsonView, Problems } from './Panels.jsx';
+import { useDebounced, useMedia } from './hooks.js';
+import { openPackage } from '../engine.js';
+import { readZip } from '../zip.js';
+import { filesFromList, mediaUrls } from '../package.js';
+import { filesFromDrop } from '../dropfiles.js';
+import { evaluateView, freshInput, cleanInput, nodeAt, catalogueView, rangeIndex, imageOf, VARIANTS } from '../model.js';
+import { searchProducts } from '../search.js';
+import { whatChanged, decimalDiff } from '../format.js';
+import { runAllCases } from '../cases.js';
+import { fromIssues, runtimeProblem } from '../diagnostics.js';
+import { encodeState, decodeState } from '../state.js';
+import { supportsFolderPicker, readDirectory, changedPaths, manifestFor, rememberFolder, recallFolder, ensureAccess } from '../livefolder.js';
+import { loadFromUrl, UrlError } from '../url.js';
+import { productPictogram } from '../pictogram.js';
+import { resolvePlugin3d } from './View3D.jsx';
+import { describe } from '../../../reader/src/browser.js';
+
+const enc = new TextEncoder();
+const THEMES = ['auto', 'light', 'dark'];
+function applyTheme(t) { if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t; }
+const hosted = /^https?:$/.test(location.protocol);
+const VARIANT_LABEL = { default: 'Default', simple: 'Simple (customer)', detailed: 'Detailed (trade)', factory: 'Factory', supplier: 'Supplier' };
+
+function exampleFiles(ex) { return new Map(Object.entries(ex.files).map(([p, t]) => [p, /\.json$/.test(p) ? enc.encode(t) : Uint8Array.from(atob(t), (c) => c.charCodeAt(0))])); }
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(`oqf-viewer.${k}`)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`oqf-viewer.${k}`, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+/**
+ * The viewer as a React component. Without `tariff` or `files` it is the standalone page (landing, drop zone, examples);
+ * with one of them it opens that tariff and is an embeddable viewer.
+ * Props: tariff (parsed tariff.json), files ({ path: text | Uint8Array } or Map, for a package: translations, includes, media),
+ * language, market, product, input (an explicit configured item), variant ('default' | 'simple' | ...), audience ('technical' | 'simple'),
+ * theme ('auto' | 'light' | 'dark'), plugin3d (an OQF3D plugin; else window.OQF3D), onChange(item, result), onOpen(summary).
+ */
+export function OqfViewer(props = {}) {
+  const embedded = !!(props.tariff || props.files);
+  const [stage, setStage] = useState(embedded ? 'loading' : 'landing'); // landing | loading | ready
+  const [progress, setProgress] = useState({ phase: 'reading', fraction: 0 });
+  const [error, setError] = useState(null);
+  const [doc, setDoc] = useState(null);
+  const [input, setInput] = useState(null);
+  const [language, setLanguage] = useState(props.language ?? null);
+  const [market, setMarket] = useState(props.market ?? '');
+  const [variant, setVariant] = useState(() => props.variant ?? store.get('variant') ?? 'default');
+  const [audience, setAudience] = useState(() => props.audience ?? store.get('audience') ?? 'technical');
+  const [view, setView] = useState('catalogue');
+  const [path, setPath] = useState([]);
+  const [query, setQuery] = useState('');
+  const [showHidden, setShowHidden] = useState(false);
+  const [condRows, setCondRows] = useState({});
+  const [theme, setTheme] = useState(() => props.theme ?? new URLSearchParams(location.hash.slice(1)).get('theme') ?? store.get('theme') ?? 'auto');
+  const [dragging, setDragging] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const lastEdit = useRef(null);
+  const pending = useRef(null); // state from the address, applied once a tariff is open
+  const urlsRef = useRef(null);
+  const narrow = useMedia('(max-width: 1060px)');
+
+  // ---- opening ----
+  const viewRef = useRef('catalogue');
+  const beforeProblems = useRef(null);
+  const keepNext = useRef(false); // the next opening is a reload: keep what the visitor was doing
+  const [live, setLive] = useState(null); // { handle, stamps } while a working folder is watched
+  const [toast, setToast] = useState(null);
+  const [extra, setExtra] = useState([]); // problems the checks of a package did not make: a file that cannot be opened, an exception
+  const [manifestSheet, setManifestSheet] = useState(null);
+  const [lastFolder, setLastFolder] = useState(null);
+  const folderInput = useRef(null);
+  viewRef.current = view;
+
+  const open = useCallback(async (files, source, base = '', opts = {}) => {
+    const keep = opts.keep ?? keepNext.current; keepNext.current = false;
+    setError(null);
+    if (!keep) { setStage('loading'); setProgress({ phase: 'reading', fraction: 0.02 }); }
+    try {
+      const r = await openPackage(files, { checkHashes: opts.checkHashes !== false, onProgress: (phase, fraction, detail) => { if (!keep) setProgress({ phase, fraction, detail }); } });
+      if (!r.pkg.tariff) { // a file that cannot be read (while editing: a half-written JSON): keep what is shown, say what is wrong
+        setExtra(r.pkg.problems);
+        setError(doc ? 'The folder could not be read as a tariff now: the problems are listed in the Problems tab. The previous version stays on screen.' : 'This price list cannot be opened. The problems found are listed below.');
+        if (doc) setView('problems');
+        return setStage(doc ? 'ready' : 'landing');
+      }
+      setExtra([]);
+      if (urlsRef.current) for (const u of urlsRef.current.values()) URL.revokeObjectURL(u);
+      urlsRef.current = base ? new Map() : mediaUrls(r.pkg.media, (b, type) => URL.createObjectURL(new Blob([b], { type })));
+      const s = r.summary;
+      setDoc({ ...r, source, base, files });
+      if (keep) { // a reload: the product, the inputs, the language, the market and the view stay
+        setInput((cur) => (cur && s.products.some((p) => p.id === cur.product) ? cur : null));
+        setLanguage((l) => (l && s.languages.includes(l) ? l : s.defaultLanguage));
+        if (!s.valid && viewRef.current !== 'problems') { beforeProblems.current = viewRef.current; setView('problems'); }
+        else if (s.valid && viewRef.current === 'problems' && beforeProblems.current) { setView(beforeProblems.current); beforeProblems.current = null; }
+        setStage('ready');
+        return r;
+      }
+      const st = pending.current; pending.current = null;
+      const lang = st?.input?.language ?? s.defaultLanguage;
+      setLanguage(lang); setMarket(st?.input?.market ?? s.defaultMarket ?? '');
+      if (st?.variant) setVariant(st.variant);
+      setPath([]); setQuery(''); setCondRows({});
+      const known = st?.input?.product && s.products.some((p) => p.id === st.input.product);
+      setInput(known ? { ...freshInput(st.input.product, {}, s), ...st.input } : null);
+      setView(!s.valid ? 'problems' : known ? 'configure' : st?.view && ['cases', 'translations', 'json', 'problems'].includes(st.view) ? st.view : 'catalogue');
+      setStage('ready');
+      store.set('last', source.kind === 'example' ? { kind: 'example', id: source.id } : source.kind === 'url' ? { kind: 'url', url: source.url } : { kind: 'file' });
+      return r;
+    } catch (e) { setExtra([runtimeProblem(e, 'opening the package')]); setError(`Opening failed: ${e.message}`); setStage(doc ? 'ready' : 'landing'); return null; }
+  }, [doc]);
+
+  const openFileList = useCallback(async (list) => {
+    try { const files = await filesFromList(list, readZip); await open(files, { kind: 'file', name: list[0]?.name ?? 'tariff', folder: !!list[0]?.webkitRelativePath }); }
+    catch (e) { setError(e.message); setStage(doc ? 'ready' : 'landing'); }
+  }, [open, doc]);
+
+  // ---- working folder: open it through the File System Access API, watch it, reload on change ----
+  const openFolderHandle = useCallback(async (handle) => {
+    setLive(null);
+    try {
+      const { files, stamps } = await readDirectory(handle);
+      const r = await open(files, { kind: 'live', name: handle.name }, '', { checkHashes: false, keep: false });
+      if (r) { setLive({ handle, stamps }); rememberFolder(handle); setLastFolder(handle); }
+    } catch (e) { setError(`Could not read the folder: ${e.message}`); setStage(doc ? 'ready' : 'landing'); }
+  }, [open, doc]);
+  const pickFolder = useCallback(async () => {
+    if (!supportsFolderPicker()) return folderInput.current?.click(); // Firefox, Safari: a snapshot through <input webkitdirectory>
+    try { openFolderHandle(await window.showDirectoryPicker({ mode: 'read' })); } catch (e) { if (e.name !== 'AbortError') setError(`The folder could not be opened: ${e.message}`); }
+  }, [openFolderHandle]);
+  const reopenFolder = useCallback(async () => {
+    try { if (lastFolder && (await ensureAccess(lastFolder))) openFolderHandle(lastFolder); else setError('The browser did not give access to the folder again.'); } catch (e) { setError(e.message); }
+  }, [lastFolder, openFolderHandle]);
+  useEffect(() => { if (!embedded && supportsFolderPicker()) recallFolder().then((h) => h && setLastFolder(h)); }, [embedded]);
+  useEffect(() => {
+    if (!live) return undefined;
+    let busy = false;
+    const check = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const now = await readDirectory(live.handle, { read: false });
+        const changed = changedPaths(live.stamps, now.stamps);
+        if (changed.length) {
+          const full = await readDirectory(live.handle);
+          keepNext.current = true;
+          const r = await open(full.files, doc.source, '', { checkHashes: false, keep: true });
+          setLive((l) => (l ? { ...l, stamps: full.stamps } : l));
+          if (r) setToast(`Reloaded · ${changed.length} file${changed.length === 1 ? '' : 's'} changed${r.summary.valid ? '' : ` · ${r.summary.errors.length} error${r.summary.errors.length === 1 ? '' : 's'}`}`);
+        }
+      } catch (e) { setToast(`The folder cannot be read now: ${e.message}`); } finally { busy = false; }
+    };
+    // polling (every second, and when the window gets the focus) works everywhere; FileSystemObserver, where the browser has it, reacts at once
+    const timer = setInterval(check, 1000);
+    addEventListener('focus', check);
+    let observer = null;
+    try { if (typeof FileSystemObserver === 'function') { observer = new FileSystemObserver(() => check()); observer.observe(live.handle, { recursive: true }).catch(() => {}); } } catch { observer = null; }
+    return () => { clearInterval(timer); removeEventListener('focus', check); try { observer?.disconnect(); } catch { /* */ } };
+  }, [live, doc, open]);
+  useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(null), 3500); return () => clearTimeout(t); }, [toast]);
+
+  const openUrl = useCallback(async (address) => {
+    setError(null); setStage('loading'); setProgress({ phase: 'reading', fraction: 0.02 });
+    try {
+      const { files, base } = await loadFromUrl(address, (u, o) => fetch(u, o), location.href);
+      await open(files, { kind: 'url', url: address, name: address.split('/').slice(-2).join('/') }, base);
+    } catch (e) { setError(e instanceof UrlError ? e.message : `Could not open the address: ${e.message}`); setStage(doc ? 'ready' : 'landing'); }
+  }, [open, doc]);
+
+  const openExample = useCallback((id) => { const ex = examples.find((e) => e.id === id); if (ex) open(exampleFiles(ex), { kind: 'example', id, name: ex.title }); }, [open]);
+
+  // embedded: the tariff comes from the props
+  useEffect(() => {
+    if (!embedded) return;
+    const files = new Map();
+    for (const [p, v] of props.files instanceof Map ? props.files : Object.entries(props.files ?? {})) files.set(p, typeof v === 'string' ? enc.encode(v) : v);
+    if (props.tariff) files.set('tariff.json', enc.encode(JSON.stringify(props.tariff)));
+    pending.current = { input: props.input ?? (props.product ? { product: props.product, language: props.language, market: props.market } : undefined), variant: props.variant };
+    open(files, { kind: 'props', name: 'tariff' });
+  }, [props.tariff, props.files]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the address on first load: ?url=, #url=, #example=
+  useEffect(() => {
+    if (embedded) return;
+    const q = new URLSearchParams(location.search);
+    const st = decodeState(location.hash);
+    pending.current = st;
+    const url = q.get('url') ?? st.url;
+    const last = store.get('last'); // a returning visitor goes back to the last example or address (a file cannot be reopened by a page)
+    if (url) openUrl(url);
+    else if (st.example) openExample(st.example);
+    else if (last?.kind === 'example' && examples.some((e) => e.id === last.id)) openExample(last.id);
+    else if (last?.kind === 'url' && last.url) openUrl(last.url);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // an automation hook for tests and scripts: window.oqfOpen(zipBytes) opens a package given as a zip
+  useEffect(() => { if (embedded) return undefined; window.oqfOpen = async (bytes) => open(await readZip(bytes), { kind: 'file', name: 'package.zip' }); return () => { delete window.oqfOpen; }; }, [open, embedded]);
+
+  // drag and drop anywhere
+  useEffect(() => {
+    let depth = 0;
+    const has = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+    const enter = (e) => { if (has(e)) { depth++; setDragging(true); e.preventDefault(); } };
+    const leave = (e) => { if (has(e) && --depth <= 0) { depth = 0; setDragging(false); } };
+    const over = (e) => { if (has(e)) e.preventDefault(); };
+    const drop = async (e) => { if (embedded || !has(e)) return; e.preventDefault(); depth = 0; setDragging(false); openFileList(await filesFromDrop(e.dataTransfer)); };
+    addEventListener('dragenter', enter); addEventListener('dragleave', leave); addEventListener('dragover', over); addEventListener('drop', drop);
+    return () => { removeEventListener('dragenter', enter); removeEventListener('dragleave', leave); removeEventListener('dragover', over); removeEventListener('drop', drop); };
+  }, [openFileList]);
+
+  const tariff = doc?.engine?.tariff ?? null;
+  const summary = doc?.summary ?? null;
+  const valid = !!summary?.valid;
+
+  // ---- evaluation ----
+  const inputEff = useMemo(() => (input ? { ...input, language, ...(market ? { market } : {}) } : null), [input, language, market]);
+  const debounced = useDebounced(inputEff, 50);
+  const ev = useMemo(() => (doc && valid && debounced ? evaluateView(tariff, debounced, { audience, variant, evaluate: doc.engine.evaluate }) : null), [doc, valid, debounced, audience, variant, tariff]);
+  useEffect(() => { if (ev?.result && props.onChange) props.onChange(cleanInput(inputEff), ev.result); }, [ev]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (summary && props.onOpen) props.onOpen(summary); }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevForm = useRef(null);
+  const stamp = useRef(0);
+  const changes = useMemo(() => ({ ...whatChanged(prevForm.current, ev?.form ?? null, lastEdit.current), stamp: ++stamp.current }), [ev]);
+  useEffect(() => { prevForm.current = ev?.form ?? null; }, [ev]);
+
+  // ---- catalogue ----
+  const catalogue = useMemo(() => (valid ? catalogueView(tariff, { language, market: market || null, variant, audience }) : null), [tariff, valid, language, market, variant, audience]);
+  const rangeIdx = useMemo(() => (tariff ? rangeIndex(tariff.document) : new Map()), [tariff]);
+  const results = useMemo(() => {
+    if (!doc || !valid || !query.trim()) return [];
+    const avail = new Map(catalogue.products.map((p) => [p.id, p]));
+    return searchProducts(doc.searchIndex(language), query).filter((r) => avail.has(r.id)).map((r) => ({ ...r, mode: avail.get(r.id).mode }));
+  }, [doc, valid, query, language, catalogue]);
+
+  const pictCache = useRef(new Map());
+  useEffect(() => { pictCache.current = new Map(); }, [doc]);
+  const pictogram = useCallback((id) => {
+    const c = pictCache.current;
+    if (!c.has(id)) {
+      let svg = null;
+      try { svg = productPictogram(doc.engine.evaluate(tariff, freshInput(id, {}, summary)).visual, 64); } catch { /* no visual */ }
+      c.set(id, svg);
+    }
+    return c.get(id);
+  }, [doc, tariff, summary]);
+  // "from" price of a product: its default configuration, evaluated once
+  const fromCache = useRef(new Map());
+  useEffect(() => { fromCache.current = new Map(); }, [doc]);
+  const fromPrice = useCallback((id) => {
+    const c = fromCache.current;
+    if (!c.has(id)) {
+      let v = null;
+      try { const r = doc.engine.evaluate(tariff, freshInput(id, {}, summary)); v = { total: r.unitTotal, status: r.status, components: (r.components ?? []).length, options: (r.properties ?? []).filter((p) => p.visible !== false).length }; } catch { /* no price */ }
+      c.set(id, v);
+    }
+    return c.get(id);
+  }, [doc, tariff, summary]);
+  // what choosing a value would do to the unit total (the whole tariff decides: rules, other lines): "+120.00", "-10.00", "blocked", or null
+  const deltaCache = useRef(new Map());
+  useEffect(() => { deltaCache.current = new Map(); }, [ev, doc]);
+  const priceDelta = useCallback((path, propId, valueId) => {
+    if (!ev?.result || !inputEff || ev.result.unitTotal == null) return null;
+    const key = `${path.join('.')}/${propId}=${valueId}`;
+    const c = deltaCache.current;
+    if (!c.has(key)) {
+      let d = null;
+      try {
+        const n = structuredClone(inputEff);
+        (nodeAt(n, path, true).values ??= {})[propId] = valueId;
+        const r = doc.engine.evaluate(tariff, n);
+        d = r.status === 'blocked' ? 'blocked' : r.unitTotal == null ? null : decimalDiff(ev.result.unitTotal, r.unitTotal);
+      } catch { d = null; }
+      c.set(key, d);
+    }
+    return c.get(key);
+  }, [ev, inputEff, doc, tariff]);
+  const describeProduct = useCallback((id) => {
+    const d = describe(tariff.document.products[id], variant, language, tariff);
+    return d && d.length > 130 ? `${d.slice(0, 127)}…` : d;
+  }, [tariff, variant, language]);
+
+  const plugin3d = useMemo(() => resolvePlugin3d(props.plugin3d), [props.plugin3d]);
+  // 3D thumbnails of products that have no image: made once, remembered, the pictogram stays until they arrive
+  const thumbs = useRef(new Map());
+  const queue = useRef(Promise.resolve()); // one thumbnail at a time: each costs a few hundred milliseconds of drawing
+  useEffect(() => { thumbs.current = new Map(); }, [doc]);
+  const thumb3d = useCallback((id) => {
+    if (!plugin3d?.thumbnail) return null;
+    const c = thumbs.current;
+    if (!c.has(id)) {
+      let p = null;
+      try {
+        const item = doc.engine.evaluate(tariff, freshInput(id, {}, summary));
+        p = plugin3d.supports?.(item) === false ? Promise.resolve(null) : (queue.current = queue.current.then(() => Promise.resolve(plugin3d.thumbnail(item, { width: 224, height: 224 })).catch(() => null)));
+      } catch { p = Promise.resolve(null); }
+      c.set(id, p);
+    }
+    return c.get(id);
+  }, [plugin3d, doc, tariff, summary]);
+
+  const mediaSrc = useCallback((p) => (doc?.base ? new URL(p, doc.base).href : urlsRef.current?.get(p) ?? null), [doc]);
+  const cases = useMemo(() => (doc && valid ? runAllCases(tariff, doc.pkg.cases) : null), [doc, valid, tariff]);
+
+  // ---- problems: files and JSON, structure and rules, manifest, and whatever went wrong while running ----
+  const problems = useMemo(() => {
+    if (!doc) return extra;
+    const docs = doc.pkg.docs;
+    const list = [...doc.pkg.problems, ...fromIssues(summary.errors, 'error', docs), ...fromIssues(summary.warnings, 'warning', docs), ...extra];
+    if (ev?.error) list.push(runtimeProblem(new Error(ev.error), 'evaluating this configuration'));
+    return list;
+  }, [doc, summary, extra, ev]);
+  const errorCount = problems.filter((p) => p.severity === 'error').length;
+  const warningCount = problems.length - errorCount;
+  const goProduct = (p) => (valid && /^products\./.test(p.path ?? '') && summary.products.find((x) => x.id === p.path.split(/[.[]/)[1])?.id) || null;
+  const goProblem = (p) => {
+    const id = goProduct(p);
+    if (!id) return;
+    pick(id);
+    const idx = /properties\[(\d+)\]/.exec(p.path)?.[1];
+    const prop = idx !== undefined ? tariff.document.products[id]?.properties?.[Number(idx)]?.id : null;
+    if (prop) setTimeout(() => { const el = document.querySelector(`[data-prop="${prop}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('is-changed'); } }, 350);
+  };
+  // nothing fails silently: an error nobody caught lands in the Problems list
+  useEffect(() => {
+    const add = (e, ctx) => { setExtra((cur) => (cur.length > 30 ? cur : [...cur, runtimeProblem(e?.reason ?? e?.error ?? e, ctx)])); setToast('Something went wrong: see the Problems tab'); };
+    const onErr = (e) => add(e, 'running the viewer');
+    addEventListener('error', onErr); addEventListener('unhandledrejection', onErr);
+    return () => { removeEventListener('error', onErr); removeEventListener('unhandledrejection', onErr); };
+  }, []);
+
+  // ---- actions ----
+  const edit = (fn, key) => { lastEdit.current = key ?? null; setInput((cur) => { const n = structuredClone(cur); fn(n); return n; }); };
+  const actions = useMemo(() => ({
+    set: (path, id, v) => edit((n) => { (nodeAt(n, path, true).values ??= {})[id] = v; }, `${path.join('.')}/${id}`),
+    reset: (path, id) => edit((n) => { const x = nodeAt(n, path, true).values; if (x) delete x[id]; }, `${path.join('.')}/${id}`),
+    has: (path, id) => { const v = nodeAt(input, path, false)?.values; return !!v && Object.hasOwn(v, id); },
+    add: (path, cid, product) => edit((n) => { ((nodeAt(n, path, true).components ??= {})[cid] ??= []).push({ product }); }),
+    remove: (path, cid, i) => edit((n) => { nodeAt(n, path, true).components[cid].splice(i, 1); }),
+    top: (patch) => edit((n) => Object.assign(n, patch)),
+  }), [input]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pick = (id) => { lastEdit.current = null; setInput(freshInput(id, {}, summary)); setView('configure'); setQuery(''); scrollTo({ top: 0 }); };
+  const addToQuote = async () => {
+    const item = cleanInput(inputEff);
+    props.onAddToQuote?.(item, ev.result);
+    if (!props.onAddToQuote) { try { await navigator.clipboard.writeText(JSON.stringify(item, null, 2)); setToast('Configured item copied (JSON)'); } catch { setToast('Copy is not allowed here: use the JSON tab'); } }
+  };
+  const goView = (v) => { setView(v); setSheet(false); };
+
+  // ---- address, preferences ----
+  useEffect(() => {
+    if (!doc || embedded) return;
+    const src = doc.source;
+    const h = encodeState({ example: src.kind === 'example' ? src.id : undefined, url: src.kind === 'url' ? src.url : undefined, input: view === 'configure' ? inputEff && cleanInput(inputEff) : undefined, variant, view: view === 'configure' ? undefined : view });
+    history.replaceState(null, '', `${location.pathname}${location.search}#${h}`);
+  }, [doc, inputEff, variant, view]);
+  useEffect(() => { applyTheme(theme); store.set('theme', theme); }, [theme]);
+  useEffect(() => { store.set('variant', variant); store.set('audience', audience); }, [variant, audience]);
+  useEffect(() => {
+    const f = (e) => { if (e.key === '/' && view === 'catalogue' && !/input|textarea|select/i.test(document.activeElement?.tagName)) { e.preventDefault(); document.getElementById('catalogue-search')?.focus(); } };
+    addEventListener('keydown', f); return () => removeEventListener('keydown', f);
+  }, [view]);
+
+  const markets = summary?.markets ?? [];
+  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
+
+  if (stage === 'loading') return <Loading phase={progress.phase} fraction={progress.fraction} detail={progress.detail} />;
+  if (stage === 'landing' || !doc) return <><Landing onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;
+
+  const form = ev?.form;
+  const crumbs = [];
+  const unranged = [];
+  const tabs = [['catalogue', 'Catalogue', 'list'], ['configure', 'Configure', 'sliders', !input], ['cases', `Test cases${cases?.total ? ` ${cases.passed}/${cases.total}` : ''}`, 'beaker'], ['translations', 'Translations', 'globe'], ['json', 'JSON', 'braces'], ['problems', `Problems${problems.length ? ` ${problems.length}` : ''}`, errorCount ? 'warn' : 'check']];
+
+  return (
+    <Ctx.Provider value={ctx}>
+      <div className="app">
+        <header className="top">
+          <div className="top__row">
+            <button className="brand" disabled={embedded} onClick={() => { setStage('landing'); setDoc(null); setInput(null); history.replaceState(null, '', location.pathname); }} title="Open another tariff"><span className="brand__mark" aria-hidden="true"><i /><i /><i /></span><span>OQF viewer</span></button>
+            <div className="tariff-id">
+              <strong>{summary.label}</strong>
+              <span className="tariff-id__meta">
+                {summary.supplier && <span>{summary.supplier.name}</span>}
+                {summary.version && <span className="mono">v{summary.version}</span>}
+                {(summary.validFrom || summary.validTo) && <span>valid {summary.validFrom ?? '…'} → {summary.validTo ?? '…'}</span>}
+                {summary.currency && <span className="mono">{summary.currency}</span>}
+              </span>
+            </div>
+            {live && <span className="chip chip--live" title="The folder is watched: a saved change reloads the tariff"><i />Live · {live.handle.name}</span>}
+            {!live && doc.source.folder && <button className="btn btn--ghost btn--sm" onClick={() => { keepNext.current = true; folderInput.current?.click(); }} title="Pick the folder again to reload it, keeping your choices"><Icon name="reset" size={14} />Reload folder</button>}
+            <button className={`status ${errorCount ? 'status--bad' : 'status--ok'}`} onClick={() => setView('problems')} title={errorCount ? 'The price list has errors: open the Problems tab' : 'The price list passed every check'}><i />{errorCount ? `${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Valid'}</button>
+            {warningCount > 0 && <button className="status status--warn" onClick={() => setView('problems')} title="Warnings do not stop you"><i />{warningCount} warning{warningCount === 1 ? '' : 's'}</button>}
+            <button className="icon-btn" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3])} title={`Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'half'} size={18} /></button>
+            {!embedded && <div className="top__menu">
+              <button className="btn btn--ghost btn--sm" onClick={() => setMenu(!menu)} aria-expanded={menu}><Icon name="folder" size={15} />Open…</button>
+              {menu && <OpenMenu onClose={() => setMenu(false)} onFiles={(l) => { setMenu(false); openFileList(l); }} onUrl={(u) => { setMenu(false); openUrl(u); }} onExample={(id) => { setMenu(false); openExample(id); }} onPickFolder={() => { setMenu(false); pickFolder(); }} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={() => { setMenu(false); reopenFolder(); }} hosted={hosted} />}
+            </div>}
+          </div>
+          <div className="top__row top__row--tools">
+            <nav className="tabs" aria-label="Views">{tabs.map(([id, label, icon, off]) => <button key={id} className="tab" aria-current={view === id} disabled={off} onClick={() => goView(id)}><Icon name={icon} size={16} /><span>{label}</span></button>)}</nav>
+            <div className="selects">
+              <label><span>Language</span><select value={language} onChange={(e) => setLanguage(e.target.value)}>{summary.languages.map((l) => <option key={l}>{l}</option>)}</select></label>
+              {markets.length > 0 && <label><span>Market</span><select value={market} onChange={(e) => setMarket(e.target.value)}><option value="">All</option>{markets.map((m) => <option key={m}>{m}</option>)}</select></label>}
+              <label><span>Wording</span><select value={audience} onChange={(e) => setAudience(e.target.value)}><option value="technical">Trade</option><option value="simple">Customer</option></select></label>
+              <label><span>Description</span><select value={variant} onChange={(e) => setVariant(e.target.value)}>{VARIANTS.map((v) => <option key={v} value={v}>{VARIANT_LABEL[v]}</option>)}</select></label>
+            </div>
+          </div>
+        </header>
+
+        {doc.source.kind === 'live' && <div className="devbar"><Icon name="info" size={15} /><span><b>Dev mode:</b> hashes in manifest.json are not checked. The folder is read again each time you save a file.</span><button className="link" onClick={async () => { const t = doc.files.get('tariff.json'); setManifestSheet(JSON.stringify(await manifestFor(doc.files, t ? JSON.parse(new TextDecoder().decode(t)) : {}), null, 2)); }}>Show the manifest this folder needs</button></div>}
+        {error && <div className="alert alert--error wide" role="alert"><Icon name="warn" /><div>{error}</div><button className="icon-btn" onClick={() => setError(null)} aria-label="Dismiss"><Icon name="x" size={16} /></button></div>}
+
+        {!valid && view !== 'problems' && view !== 'json' && view !== 'translations' && <div className="alert alert--error wide"><Icon name="warn" /><div>This price list has {summary.errors.length} error{summary.errors.length === 1 ? '' : 's'} that block it: it cannot be used until they are fixed. <button className="link" onClick={() => setView('problems')}>See the problems</button></div></div>}
+
+        <div className={`layout layout--${view}`}>
+          {valid && (view === 'catalogue' || view === 'configure') && !narrow && catalogue.ranges.length > 0 && (
+            <aside className="side"><Tree ranges={catalogue.ranges} path={path} setPath={(p) => { setPath(p); setView('catalogue'); setQuery(''); }} unranged={catalogue.products.filter((p) => !JSON.stringify(catalogue.ranges).includes(`"id":"${p.id}"`))} onPick={pick} current={input?.product} /></aside>
+          )}
+          <main className="main" id="main">
+            <Boundary resetKey={`${view}|${input?.product}`} context={`showing ${view}`} onError={(e, c) => setExtra((cur) => [...cur, runtimeProblem(e, c ?? 'showing the page')])}>
+            {view === 'catalogue' && valid && <Catalogue catalogue={catalogue} path={path} setPath={setPath} query={query} setQuery={setQuery} results={results} onPick={pick} unranged={unranged} />}
+            {view === 'configure' && valid && (form ? <Configurator form={form} visual={ev.result.visual} result={ev.result} plugin3d={plugin3d} input={inputEff} actions={actions} changedProps={changes.props} showHidden={showHidden} setShowHidden={setShowHidden} onBack={() => setView('catalogue')} crumbs={[]} />
+              : ev?.error ? <div className="alert alert--error"><Icon name="warn" /><div>{ev.error}</div></div> : <p className="hint pad">Choose a product in the catalogue.</p>)}
+            {view === 'cases' && valid && <Cases report={cases} onLoad={(i) => { setInput({ ...freshInput(i.product, {}, summary), ...structuredClone(i) }); if (i.language) setLanguage(i.language); if (i.market) setMarket(i.market); setView('configure'); }} />}
+            {view === 'translations' && valid && <Translations />}
+            {view === 'json' && valid && <JsonView input={inputEff && cleanInput(inputEff)} result={ev?.result} tariff={tariff} name={summary.id ?? 'tariff'} />}
+            {view === 'problems' && <Problems problems={problems} onGo={goProblem} canGo={goProduct} />}
+            </Boundary>
+          </main>
+          {view === 'configure' && form && !narrow && <div className="rail"><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? 'Add to quote' : 'Copy configured item'} /></div>}
+        </div>
+        {view === 'configure' && form && narrow && <SummaryBar form={form} changes={changes} onOpen={() => setSheet(true)} />}
+        {sheet && form && <Sheet title="Price summary" onClose={() => setSheet(false)} wide><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? 'Add to quote' : 'Copy configured item'} /></Sheet>}
+        {manifestSheet && <Sheet title="manifest.json for this folder" onClose={() => setManifestSheet(null)} wide><p className="hint">Every file but manifest.json, with its SHA-256. Save it as <code>manifest.json</code> when the package is ready to ship.</p><pre className="json json--sheet" tabIndex={0}>{manifestSheet}</pre><div className="summary__actions"><Copy text={manifestSheet} /><button className="btn btn--ghost btn--sm" onClick={() => downloadText('manifest.json', manifestSheet)}><Icon name="download" size={15} />Download</button></div></Sheet>}
+        {toast && <div className="toast" role="status"><Icon name="reset" size={15} />{toast}</div>}
+        <input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />
+        {dragging && <DropOverlay />}
+      </div>
+    </Ctx.Provider>
+  );
+}
+
+function DropOverlay() { return <div className="dropveil" aria-hidden="true"><div><Icon name="upload" size={36} /><strong>Drop to open this tariff</strong></div></div>; }
+
+function OpenMenu({ onClose, onFiles, onUrl, onExample, onPickFolder, canLive, lastFolderName, onReopenFolder, hosted: isHosted }) {
+  const file = useRef(null), dir = useRef(null);
+  const [url, setUrl] = useState('');
+  return (
+    <Sheet title="Open a tariff" onClose={onClose}>
+      <div className="openmenu">
+        <div className="openmenu__row">
+          <button className="btn" onClick={() => file.current.click()}><Icon name="file" size={16} />Choose a file</button>
+          <button className="btn btn--ghost" disabled={!canLive} onClick={onPickFolder} title={canLive ? 'Open a folder and reload it whenever you save a file' : 'Your browser cannot watch a folder (it needs showDirectoryPicker: Chrome or Edge). Use the snapshot folder button instead.'}><Icon name="folder" size={16} />Open a folder (live)</button>
+          {!canLive && <button className="btn btn--ghost" onClick={() => dir.current.click()}><Icon name="folder" size={16} />Choose a folder (snapshot)</button>}
+          {lastFolderName && <button className="btn btn--ghost" onClick={onReopenFolder}><Icon name="reset" size={16} />Reopen {lastFolderName}</button>}
+          <input ref={file} type="file" hidden accept=".json,.zip,.oqf" multiple onChange={(e) => onFiles([...e.target.files])} />
+          <input ref={dir} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => onFiles([...e.target.files])} />
+        </div>
+        <form onSubmit={(e) => { e.preventDefault(); if (url.trim()) onUrl(url.trim()); }} className="drop__urlrow">
+          <input className="field" placeholder="https://…/tariff.json or …/package.zip" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Address of a tariff" />
+          <button className="btn" disabled={!url.trim()}><Icon name="link" size={16} />Open</button>
+        </form>
+        <h3>Examples</h3>
+        <ul className="picklist">{examples.map((e) => <li key={e.id}><button className="pick" onClick={() => onExample(e.id)}><span className="pick__text"><span>{e.title}{e.language ? ` (${e.language.toUpperCase()})` : ''}</span><small>{e.blurb}</small></span></button></li>)}</ul>
+        {isHosted && <a className="link" href="oqf-viewer.html" download>Download the viewer for offline use</a>}
+      </div>
+    </Sheet>
+  );
+}
+
+/** The standalone page. */
+export default function App() { return <OqfViewer />; }

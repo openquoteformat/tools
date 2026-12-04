@@ -42,7 +42,7 @@ test('package: an example folder loads, validates and keeps its cases', async ()
   assert.equal(p.cases.length, 1);
   const s = summarize(p.tariff);
   assert.equal(s.valid, true);
-  assert.deepEqual(s.languages, ['en', 'fr-BE', 'nl-BE']);
+  assert.deepEqual(s.languages, ['en', 'fr', 'fr-BE', 'nl-BE']);
   assert.equal(s.products.length, 3);
 });
 test('package: a dropped folder with a root name, and a zip of it, give the same tariff', async () => {

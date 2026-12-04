@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { Thumb, Empty, Money, useApp } from './common.jsx';
 import { imageOf } from '../model.js';
+import { t, tp } from '../i18n.js';
 
 const count = (r) => r.products.length + r.ranges.reduce((a, x) => a + count(x), 0);
 const find = (ranges, path) => { let cur = { ranges, products: [], label: null }; const trail = []; for (const id of path) { const n = cur.ranges.find((r) => r.id === id); if (!n) break; trail.push(n); cur = n; } return { node: cur, trail }; };
@@ -45,16 +46,16 @@ function ProductCard({ p, onPick, via }) {
         <span className="mono pcard__id">{p.id}</span>
         {desc && <span className="pcard__desc">{desc}</span>}
         <span className="pcard__badges">
-          {from?.options > 0 && <span className="chip chip--plain">{from.options} options</span>}
-          {from?.components > 0 && <span className="chip chip--plain">+ {from.components} sub-product{from.components === 1 ? '' : 's'}</span>}
+          {from?.options > 0 && <span className="chip chip--plain">{tp('cat.options', from.options)}</span>}
+          {from?.components > 0 && <span className="chip chip--plain">{tp('cat.sub', from.components)}</span>}
           {via && <span className="chip chip--via"><Icon name="search" size={12} />{via}</span>}
-          {p.mode === 'block' && <span className="chip chip--warn">Not orderable in this market</span>}
-          {p.mode === 'warn' && <span className="chip chip--warn">Warning in this market</span>}
+          {p.mode === 'block' && <span className="chip chip--warn">{t('cat.notOrderable')}</span>}
+          {p.mode === 'warn' && <span className="chip chip--warn">{t('cat.warnMarket')}</span>}
         </span>
       </span>
       <span className="pcard__price">
-        {from?.total && from.status === 'ok' ? <><small>from</small><strong><Money value={from.total} plain /></strong></> : <small>{from?.status === 'on-request' ? 'price on request' : from?.status === 'blocked' ? 'not available' : ''}</small>}
-        <span className="pcard__go">Configure <Icon name="chevron" size={14} /></span>
+        {from?.total && from.status === 'ok' ? <><small>{t('cat.from')}</small><strong><Money value={from.total} plain /></strong></> : <small>{from?.status === 'on-request' ? t('cat.onRequest') : from?.status === 'blocked' ? t('cat.unavailable') : ''}</small>}
+        <span className="pcard__go">{t('cat.configure')} <Icon name="chevron" size={14} /></span>
       </span>
     </button>
   );
@@ -72,9 +73,9 @@ function RangeCard({ r, onOpen }) {
       <Thumb src={img && mediaSrc(img)} svg={img ? null : pictogram(firstProduct(r))} label={r.label} className="thumb--range" />
       <span className="rcard__text">
         <strong>{r.label}</strong>
-        <span className="rcard__meta">{r.ranges.length ? `${r.ranges.length} range${r.ranges.length === 1 ? '' : 's'} · ` : ''}{n} product{n === 1 ? '' : 's'}</span>
+        <span className="rcard__meta">{r.ranges.length ? tp('cat.ranges', r.ranges.length) : ''}{tp('cat.products', n)}</span>
         {r.description && <span className="pcard__desc">{r.description}</span>}
-        {r.mode === 'block' && <span className="chip chip--warn">Not orderable in this market</span>}
+        {r.mode === 'block' && <span className="chip chip--warn">{t('cat.notOrderable')}</span>}
       </span>
       <Icon name="chevron" className="rcard__go" />
     </button>
@@ -102,8 +103,8 @@ export function Tree({ ranges, path, setPath, unranged, onPick, current }) {
     );
   });
   return (
-    <nav className="tree" aria-label="Ranges">
-      <button className={`tree__item tree__item--root${path.length === 0 ? ' is-active' : ''}`} onClick={() => setPath([])}><Icon name="list" size={15} /><span>All products</span></button>
+    <nav className="tree" aria-label={t('cat.rangesNav')}>
+      <button className={`tree__item tree__item--root${path.length === 0 ? ' is-active' : ''}`} onClick={() => setPath([])}><Icon name="list" size={15} /><span>{t('cat.all')}</span></button>
       <ul>{walk(ranges, [])}{unranged.length > 0 && unranged.map((p) => <li key={p.id}><button className={`tree__item tree__item--product${current === p.id ? ' is-active' : ''}`} onClick={() => onPick(p.id)}><span>{p.label}</span></button></li>)}</ul>
     </nav>
   );
@@ -123,27 +124,27 @@ export function Catalogue({ catalogue, path, setPath, query, setQuery, results, 
       <div className="catalogue__bar">
         <label className="search">
           <Icon name="search" />
-          <input type="search" id="catalogue-search" placeholder="Search products and options   ( / )" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search products and options" />
-          {query && <button className="icon-btn" onClick={() => setQuery('')} aria-label="Clear search"><Icon name="x" size={16} /></button>}
+          <input type="search" id="catalogue-search" placeholder={t('cat.searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t('cat.search')} />
+          {query && <button className="icon-btn" onClick={() => setQuery('')} aria-label={t('cat.clear')}><Icon name="x" size={16} /></button>}
         </label>
-        <nav className="crumbs" aria-label="Breadcrumb">
-          <button onClick={() => setPath([])} disabled={atRoot && !query}>Catalogue</button>
+        <nav className="crumbs" aria-label={t('crumbs.label')}>
+          <button onClick={() => setPath([])} disabled={atRoot && !query}>{t('crumbs.catalogue')}</button>
           {trail.map((r, i) => <span key={r.id}><Icon name="chevron" size={13} /><button onClick={() => setPath(path.slice(0, i + 1))} aria-current={i === trail.length - 1}>{r.label}</button></span>)}
         </nav>
       </div>
       {query.trim() ? (
         results.length ? (
           <div className="grid" ref={grid.ref} onKeyDown={grid.onKeyDown}>
-            <p className="grid__title">{results.length} product{results.length === 1 ? '' : 's'} match “{query.trim()}”</p>
+            <p className="grid__title">{tp('cat.match', results.length, { q: query.trim() })}</p>
             {results.map((p) => <ProductCard key={p.id} p={p} via={p.via} onPick={onPick} />)}
           </div>
-        ) : <Empty title="Nothing matches">No product, option or value contains “{query.trim()}”. Try fewer words.</Empty>
+        ) : <Empty title={t('cat.nothingMatches')}>{t('cat.nothingMatchesBody', { q: query.trim() })}</Empty>
       ) : (
         <div className="grid" ref={grid.ref} onKeyDown={grid.onKeyDown}>
           {node.description && !atRoot && <p className="grid__intro">{node.description}</p>}
           {(atRoot ? catalogue.ranges : node.ranges).map((r) => <RangeCard key={r.id} r={r} onOpen={(id) => setPath([...path, id])} />)}
           {(atRoot ? free : node.products).map((p) => <ProductCard key={p.id} p={p} onPick={onPick} />)}
-          {!(atRoot ? catalogue.ranges.length + free.length : node.ranges.length + node.products.length) && <Empty icon="folder" title="Nothing here">This tariff has no product for the selected market.</Empty>}
+          {!(atRoot ? catalogue.ranges.length + free.length : node.ranges.length + node.products.length) && <Empty icon="folder" title={t('cat.nothingHere')}>{t('cat.nothingHereBody')}</Empty>}
         </div>
       )}
     </div>

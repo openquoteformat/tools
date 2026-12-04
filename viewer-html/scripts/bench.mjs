@@ -14,7 +14,7 @@ const dirs = process.argv.slice(2);
 const load = (dir) => { const m = new Map(); const walk = (d) => { for (const e of readdirSync(d)) { const p = join(d, e); statSync(p).isDirectory() ? walk(p) : m.set(relative(dir, p).split('\\').join('/'), new Uint8Array(readFileSync(p))); } }; walk(dir); return m; };
 
 // the browser bundle of the measurement code
-const esbuild = await import(pathToFileURL([join(here, '..', 'node_modules'), process.env.OQF_NODE_MODULES, join(here, '..', '..', '..', 'studio', 'node_modules')].filter(Boolean).map((p) => join(p, 'esbuild', 'lib', 'main.js')).find((p) => { try { statSync(p); return true; } catch { return false; } })).href);
+const esbuild = await import(pathToFileURL([join(here, '..', 'node_modules'), process.env.OQF_NODE_MODULES].filter(Boolean).map((p) => join(p, 'esbuild', 'lib', 'main.js')).find((p) => { try { statSync(p); return true; } catch { return false; } })).href);
 const built = await esbuild.build({ entryPoints: [join(here, 'bench-entry.js')], bundle: true, write: false, format: 'iife', target: 'es2022', logLevel: 'error' });
 const tmp = mkdtempSync(join(tmpdir(), 'oqf-bench-'));
 writeFileSync(join(tmp, 'bench.html'), `<!doctype html><body><script>${built.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script></body>`);

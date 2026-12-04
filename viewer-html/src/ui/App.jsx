@@ -23,12 +23,12 @@ import { loadFromUrl, UrlError } from '../url.js';
 import { productPictogram } from '../pictogram.js';
 import { resolvePlugin3d } from './View3D.jsx';
 import { describe } from '../../../reader/src/browser.js';
+import { t, tp, setUiLang, detectUiLang, matchLanguage, uiLangOf, UI_LANGS } from '../i18n.js';
 
 const enc = new TextEncoder();
 const THEMES = ['auto', 'light', 'dark'];
 function applyTheme(t) { if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t; }
 const hosted = /^https?:$/.test(location.protocol);
-const VARIANT_LABEL = { default: 'Default', simple: 'Simple (customer)', detailed: 'Detailed (trade)', factory: 'Factory', supplier: 'Supplier' };
 
 function exampleFiles(ex) { return new Map(Object.entries(ex.files).map(([p, t]) => [p, /\.json$/.test(p) ? enc.encode(t) : Uint8Array.from(atob(t), (c) => c.charCodeAt(0))])); }
 
@@ -51,6 +51,11 @@ export function OqfViewer(props = {}) {
   const [error, setError] = useState(null);
   const [doc, setDoc] = useState(null);
   const [input, setInput] = useState(null);
+  // the interface language: ?ui= / #ui= (else lang=), else the saved choice, else the browser's; the prop of the React component wins
+  const urlParams = useMemo(() => { const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)); return { ui: h.get('ui') ?? q.get('ui'), lang: h.get('lang') ?? q.get('lang') }; }, []);
+  const [uiLang, setUiLangState] = useState(() => (props.uiLanguage ? uiLangOf(props.uiLanguage) ?? 'en' : detectUiLang({ ui: urlParams.ui, lang: urlParams.lang, saved: store.get('ui'), browser: navigator.languages ?? [navigator.language] })));
+  setUiLang(uiLang); // before anything below renders: t() reads it
+  const uiExplicit = useRef(!!urlParams.ui);
   const [language, setLanguage] = useState(props.language ?? null);
   const [market, setMarket] = useState(props.market ?? '');
   const [variant, setVariant] = useState(() => props.variant ?? store.get('variant') ?? 'default');
@@ -68,6 +73,8 @@ export function OqfViewer(props = {}) {
   const pending = useRef(null); // state from the address, applied once a tariff is open
   const urlsRef = useRef(null);
   const narrow = useMedia('(max-width: 1060px)');
+  const uiLangRef = useRef(uiLang);
+  uiLangRef.current = uiLang;
 
   // ---- opening ----
   const viewRef = useRef('catalogue');
@@ -89,7 +96,7 @@ export function OqfViewer(props = {}) {
       const r = await openPackage(files, { checkHashes: opts.checkHashes !== false, onProgress: (phase, fraction, detail) => { if (!keep) setProgress({ phase, fraction, detail }); } });
       if (!r.pkg.tariff) { // a file that cannot be read (while editing: a half-written JSON): keep what is shown, say what is wrong
         setExtra(r.pkg.problems);
-        setError(doc ? 'The folder could not be read as a tariff now: the problems are listed in the Problems tab. The previous version stays on screen.' : 'This price list cannot be opened. The problems found are listed below.');
+        setError(doc ? t('err.folderUnreadable') : t('err.cannotOpen'));
         if (doc) setView('problems');
         return setStage(doc ? 'ready' : 'landing');
       }
@@ -107,7 +114,8 @@ export function OqfViewer(props = {}) {
         return r;
       }
       const st = pending.current; pending.current = null;
-      const lang = st?.input?.language ?? s.defaultLanguage;
+      // the tariff language: the address, else the visitor's saved choice, else the browser's (the format's fallback chain), else the tariff's default
+      const lang = st?.input?.language ?? matchLanguage([store.get('tariffLang'), uiLangRef.current, ...(navigator.languages ?? [navigator.language])].filter(Boolean), s.languages, s.defaultLanguage);
       setLanguage(lang); setMarket(st?.input?.market ?? s.defaultMarket ?? '');
       if (st?.variant) setVariant(st.variant);
       setPath([]); setQuery(''); setCondRows({});
@@ -117,7 +125,7 @@ export function OqfViewer(props = {}) {
       setStage('ready');
       store.set('last', source.kind === 'example' ? { kind: 'example', id: source.id } : source.kind === 'url' ? { kind: 'url', url: source.url } : { kind: 'file' });
       return r;
-    } catch (e) { setExtra([runtimeProblem(e, 'opening the package')]); setError(`Opening failed: ${e.message}`); setStage(doc ? 'ready' : 'landing'); return null; }
+    } catch (e) { setExtra([runtimeProblem(e, 'opening the package')]); setError(t('err.openFailed', { m: e.message })); setStage(doc ? 'ready' : 'landing'); return null; }
   }, [doc]);
 
   const openFileList = useCallback(async (list) => {
@@ -132,14 +140,14 @@ export function OqfViewer(props = {}) {
       const { files, stamps } = await readDirectory(handle);
       const r = await open(files, { kind: 'live', name: handle.name }, '', { checkHashes: false, keep: false });
       if (r) { setLive({ handle, stamps }); rememberFolder(handle); setLastFolder(handle); }
-    } catch (e) { setError(`Could not read the folder: ${e.message}`); setStage(doc ? 'ready' : 'landing'); }
+    } catch (e) { setError(t('err.readFolder', { m: e.message })); setStage(doc ? 'ready' : 'landing'); }
   }, [open, doc]);
   const pickFolder = useCallback(async () => {
     if (!supportsFolderPicker()) return folderInput.current?.click(); // Firefox, Safari: a snapshot through <input webkitdirectory>
-    try { openFolderHandle(await window.showDirectoryPicker({ mode: 'read' })); } catch (e) { if (e.name !== 'AbortError') setError(`The folder could not be opened: ${e.message}`); }
+    try { openFolderHandle(await window.showDirectoryPicker({ mode: 'read' })); } catch (e) { if (e.name !== 'AbortError') setError(t('err.openFolder', { m: e.message })); }
   }, [openFolderHandle]);
   const reopenFolder = useCallback(async () => {
-    try { if (lastFolder && (await ensureAccess(lastFolder))) openFolderHandle(lastFolder); else setError('The browser did not give access to the folder again.'); } catch (e) { setError(e.message); }
+    try { if (lastFolder && (await ensureAccess(lastFolder))) openFolderHandle(lastFolder); else setError(t('err.noAccess')); } catch (e) { setError(e.message); }
   }, [lastFolder, openFolderHandle]);
   useEffect(() => { if (!embedded && supportsFolderPicker()) recallFolder().then((h) => h && setLastFolder(h)); }, [embedded]);
   useEffect(() => {
@@ -156,9 +164,9 @@ export function OqfViewer(props = {}) {
           keepNext.current = true;
           const r = await open(full.files, doc.source, '', { checkHashes: false, keep: true });
           setLive((l) => (l ? { ...l, stamps: full.stamps } : l));
-          if (r) setToast(`Reloaded · ${changed.length} file${changed.length === 1 ? '' : 's'} changed${r.summary.valid ? '' : ` · ${r.summary.errors.length} error${r.summary.errors.length === 1 ? '' : 's'}`}`);
+          if (r) setToast(tp('toast.reloaded', changed.length) + (r.summary.valid ? '' : tp('toast.andErrors', r.summary.errors.length)));
         }
-      } catch (e) { setToast(`The folder cannot be read now: ${e.message}`); } finally { busy = false; }
+      } catch (e) { setToast(t('toast.folderUnreadable', { m: e.message })); } finally { busy = false; }
     };
     // polling (every second, and when the window gets the focus) works everywhere; FileSystemObserver, where the browser has it, reacts at once
     const timer = setInterval(check, 1000);
@@ -174,7 +182,7 @@ export function OqfViewer(props = {}) {
     try {
       const { files, base } = await loadFromUrl(address, (u, o) => fetch(u, o), location.href);
       await open(files, { kind: 'url', url: address, name: address.split('/').slice(-2).join('/') }, base);
-    } catch (e) { setError(e instanceof UrlError ? e.message : `Could not open the address: ${e.message}`); setStage(doc ? 'ready' : 'landing'); }
+    } catch (e) { setError(e instanceof UrlError ? e.message : t('err.openAddress', { m: e.message })); setStage(doc ? 'ready' : 'landing'); }
   }, [open, doc]);
 
   const openExample = useCallback((id) => { const ex = examples.find((e) => e.id === id); if (ex) open(exampleFiles(ex), { kind: 'example', id, name: ex.title }); }, [open]);
@@ -332,7 +340,7 @@ export function OqfViewer(props = {}) {
   };
   // nothing fails silently: an error nobody caught lands in the Problems list
   useEffect(() => {
-    const add = (e, ctx) => { setExtra((cur) => (cur.length > 30 ? cur : [...cur, runtimeProblem(e?.reason ?? e?.error ?? e, ctx)])); setToast('Something went wrong: see the Problems tab'); };
+    const add = (e, ctx) => { setExtra((cur) => (cur.length > 30 ? cur : [...cur, runtimeProblem(e?.reason ?? e?.error ?? e, ctx)])); setToast(t('toast.wrong')); };
     const onErr = (e) => add(e, 'running the viewer');
     addEventListener('error', onErr); addEventListener('unhandledrejection', onErr);
     return () => { removeEventListener('error', onErr); removeEventListener('unhandledrejection', onErr); };
@@ -353,7 +361,7 @@ export function OqfViewer(props = {}) {
   const addToQuote = async () => {
     const item = cleanInput(inputEff);
     props.onAddToQuote?.(item, ev.result);
-    if (!props.onAddToQuote) { try { await navigator.clipboard.writeText(JSON.stringify(item, null, 2)); setToast('Configured item copied (JSON)'); } catch { setToast('Copy is not allowed here: use the JSON tab'); } }
+    if (!props.onAddToQuote) { try { await navigator.clipboard.writeText(JSON.stringify(item, null, 2)); setToast(t('toast.copied')); } catch { setToast(t('toast.copyDenied')); } }
   };
   const goView = (v) => { setView(v); setSheet(false); };
 
@@ -361,10 +369,17 @@ export function OqfViewer(props = {}) {
   useEffect(() => {
     if (!doc || embedded) return;
     const src = doc.source;
-    const h = encodeState({ example: src.kind === 'example' ? src.id : undefined, url: src.kind === 'url' ? src.url : undefined, input: view === 'configure' ? inputEff && cleanInput(inputEff) : undefined, variant, view: view === 'configure' ? undefined : view });
+    const h = encodeState({ example: src.kind === 'example' ? src.id : undefined, url: src.kind === 'url' ? src.url : undefined, input: view === 'configure' ? inputEff && cleanInput(inputEff) : undefined, variant, view: view === 'configure' ? undefined : view, ui: uiExplicit.current ? uiLang : undefined });
     history.replaceState(null, '', `${location.pathname}${location.search}#${h}`);
-  }, [doc, inputEff, variant, view]);
+  }, [doc, inputEff, variant, view, uiLang]);
   useEffect(() => { applyTheme(theme); store.set('theme', theme); }, [theme]);
+  useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
+  // a manual choice of the interface language is saved and wins over the detection; the tariff follows when it has that language
+  const chooseUi = (l) => {
+    uiExplicit.current = true; store.set('ui', l); setUiLangState(l);
+    if (summary) { const m = matchLanguage([l], summary.languages, null); if (m) setLanguage(m); }
+  };
+  const chooseLanguage = (l) => { store.set('tariffLang', l); setLanguage(l); };
   useEffect(() => { store.set('variant', variant); store.set('audience', audience); }, [variant, audience]);
   useEffect(() => {
     const f = (e) => { if (e.key === '/' && view === 'catalogue' && !/input|textarea|select/i.test(document.activeElement?.tagName)) { e.preventDefault(); document.getElementById('catalogue-search')?.focus(); } };
@@ -372,77 +387,78 @@ export function OqfViewer(props = {}) {
   }, [view]);
 
   const markets = summary?.markets ?? [];
-  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
+  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
 
   if (stage === 'loading') return <Loading phase={progress.phase} fraction={progress.fraction} detail={progress.detail} />;
-  if (stage === 'landing' || !doc) return <><Landing onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;
+  if (stage === 'landing' || !doc) return <><Landing key={uiLang} uiLang={uiLang} onUiLang={chooseUi} onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;
 
   const form = ev?.form;
   const crumbs = [];
   const unranged = [];
-  const tabs = [['catalogue', 'Catalogue', 'list'], ['configure', 'Configure', 'sliders', !input], ['cases', `Test cases${cases?.total ? ` ${cases.passed}/${cases.total}` : ''}`, 'beaker'], ['translations', 'Translations', 'globe'], ['json', 'JSON', 'braces'], ['problems', `Problems${problems.length ? ` ${problems.length}` : ''}`, errorCount ? 'warn' : 'check']];
+  const tabs = [['catalogue', t('tab.catalogue'), 'list'], ['configure', t('tab.configure'), 'sliders', !input], ['cases', `${t('tab.cases')}${cases?.total ? ` ${cases.passed}/${cases.total}` : ''}`, 'beaker'], ['translations', t('tab.translations'), 'globe'], ['json', t('tab.json'), 'braces'], ['problems', `${t('tab.problems')}${problems.length ? ` ${problems.length}` : ''}`, errorCount ? 'warn' : 'check']];
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="app">
+      <div className="app" key={uiLang}>
         <header className="top">
           <div className="top__row">
-            <button className="brand" disabled={embedded} onClick={() => { setStage('landing'); setDoc(null); setInput(null); history.replaceState(null, '', location.pathname); }} title="Open another tariff"><span className="brand__mark" aria-hidden="true"><i /><i /><i /></span><span>OQF viewer</span></button>
+            <button className="brand" disabled={embedded} onClick={() => { setStage('landing'); setDoc(null); setInput(null); history.replaceState(null, '', location.pathname); }} title={t('top.openAnother')}><span className="brand__mark" aria-hidden="true"><i /><i /><i /></span><span>OQF viewer</span></button>
             <div className="tariff-id">
               <strong>{summary.label}</strong>
               <span className="tariff-id__meta">
                 {summary.supplier && <span>{summary.supplier.name}</span>}
                 {summary.version && <span className="mono">v{summary.version}</span>}
-                {(summary.validFrom || summary.validTo) && <span>valid {summary.validFrom ?? '…'} → {summary.validTo ?? '…'}</span>}
+                {(summary.validFrom || summary.validTo) && <span>{t('top.valid', { from: summary.validFrom ?? '…', to: summary.validTo ?? '…' })}</span>}
                 {summary.currency && <span className="mono">{summary.currency}</span>}
               </span>
             </div>
-            {live && <span className="chip chip--live" title="The folder is watched: a saved change reloads the tariff"><i />Live · {live.handle.name}</span>}
-            {!live && doc.source.folder && <button className="btn btn--ghost btn--sm" onClick={() => { keepNext.current = true; folderInput.current?.click(); }} title="Pick the folder again to reload it, keeping your choices"><Icon name="reset" size={14} />Reload folder</button>}
-            <button className={`status ${errorCount ? 'status--bad' : 'status--ok'}`} onClick={() => setView('problems')} title={errorCount ? 'The price list has errors: open the Problems tab' : 'The price list passed every check'}><i />{errorCount ? `${errorCount} error${errorCount === 1 ? '' : 's'}` : 'Valid'}</button>
-            {warningCount > 0 && <button className="status status--warn" onClick={() => setView('problems')} title="Warnings do not stop you"><i />{warningCount} warning{warningCount === 1 ? '' : 's'}</button>}
-            <button className="icon-btn" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3])} title={`Theme: ${theme} (click to change)`} aria-label={`Theme: ${theme}`}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'half'} size={18} /></button>
+            {live && <span className="chip chip--live" title={t('top.liveTitle')}><i />{t('top.live', { name: live.handle.name })}</span>}
+            {!live && doc.source.folder && <button className="btn btn--ghost btn--sm" onClick={() => { keepNext.current = true; folderInput.current?.click(); }} title={t('top.reloadFolderTitle')}><Icon name="reset" size={14} />{t('top.reloadFolder')}</button>}
+            <button className={`status ${errorCount ? 'status--bad' : 'status--ok'}`} onClick={() => setView('problems')} title={errorCount ? t('status.badTitle') : t('status.okTitle')}><i />{errorCount ? tp('status.errors', errorCount) : t('status.valid')}</button>
+            {warningCount > 0 && <button className="status status--warn" onClick={() => setView('problems')} title={t('status.warnTitle')}><i />{tp('status.warnings', warningCount)}</button>}
+            <button className="icon-btn" onClick={() => setTheme(THEMES[(THEMES.indexOf(theme) + 1) % 3])} title={t('theme.title', { theme: t(`theme.${theme}`) })} aria-label={t('theme.label', { theme: t(`theme.${theme}`) })}><Icon name={theme === 'dark' ? 'moon' : theme === 'light' ? 'sun' : 'half'} size={18} /></button>
             {!embedded && <div className="top__menu">
-              <button className="btn btn--ghost btn--sm" onClick={() => setMenu(!menu)} aria-expanded={menu}><Icon name="folder" size={15} />Open…</button>
+              <button className="btn btn--ghost btn--sm" onClick={() => setMenu(!menu)} aria-expanded={menu}><Icon name="folder" size={15} />{t('menu.open')}</button>
               {menu && <OpenMenu onClose={() => setMenu(false)} onFiles={(l) => { setMenu(false); openFileList(l); }} onUrl={(u) => { setMenu(false); openUrl(u); }} onExample={(id) => { setMenu(false); openExample(id); }} onPickFolder={() => { setMenu(false); pickFolder(); }} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={() => { setMenu(false); reopenFolder(); }} hosted={hosted} />}
             </div>}
           </div>
           <div className="top__row top__row--tools">
-            <nav className="tabs" aria-label="Views">{tabs.map(([id, label, icon, off]) => <button key={id} className="tab" aria-current={view === id} disabled={off} onClick={() => goView(id)}><Icon name={icon} size={16} /><span>{label}</span></button>)}</nav>
+            <nav className="tabs" aria-label={t('tabs.label')}>{tabs.map(([id, label, icon, off]) => <button key={id} className="tab" aria-current={view === id} disabled={off} onClick={() => goView(id)}><Icon name={icon} size={16} /><span>{label}</span></button>)}</nav>
             <div className="selects">
-              <label><span>Language</span><select value={language} onChange={(e) => setLanguage(e.target.value)}>{summary.languages.map((l) => <option key={l}>{l}</option>)}</select></label>
-              {markets.length > 0 && <label><span>Market</span><select value={market} onChange={(e) => setMarket(e.target.value)}><option value="">All</option>{markets.map((m) => <option key={m}>{m}</option>)}</select></label>}
-              <label><span>Wording</span><select value={audience} onChange={(e) => setAudience(e.target.value)}><option value="technical">Trade</option><option value="simple">Customer</option></select></label>
-              <label><span>Description</span><select value={variant} onChange={(e) => setVariant(e.target.value)}>{VARIANTS.map((v) => <option key={v} value={v}>{VARIANT_LABEL[v]}</option>)}</select></label>
+              <div className="seg uiswitch" role="group" aria-label={t('ui.language')} title={t('ui.language')}>{UI_LANGS.map((l) => <button key={l} type="button" aria-pressed={l === uiLang} onClick={() => chooseUi(l)}>{l.toUpperCase()}</button>)}</div>
+              <label><span>{t('sel.language')}</span><select value={language} onChange={(e) => chooseLanguage(e.target.value)}>{summary.languages.map((l) => <option key={l}>{l}</option>)}</select></label>
+              {markets.length > 0 && <label><span>{t('sel.market')}</span><select value={market} onChange={(e) => setMarket(e.target.value)}><option value="">{t('sel.all')}</option>{markets.map((m) => <option key={m}>{m}</option>)}</select></label>}
+              <label><span>{t('sel.wording')}</span><select value={audience} onChange={(e) => setAudience(e.target.value)}><option value="technical">{t('sel.trade')}</option><option value="simple">{t('sel.customer')}</option></select></label>
+              <label><span>{t('sel.description')}</span><select value={variant} onChange={(e) => setVariant(e.target.value)}>{VARIANTS.map((v) => <option key={v} value={v}>{t(`variant.${v}`)}</option>)}</select></label>
             </div>
           </div>
         </header>
 
-        {doc.source.kind === 'live' && <div className="devbar"><Icon name="info" size={15} /><span><b>Dev mode:</b> hashes in manifest.json are not checked. The folder is read again each time you save a file.</span><button className="link" onClick={async () => { const t = doc.files.get('tariff.json'); setManifestSheet(JSON.stringify(await manifestFor(doc.files, t ? JSON.parse(new TextDecoder().decode(t)) : {}), null, 2)); }}>Show the manifest this folder needs</button></div>}
-        {error && <div className="alert alert--error wide" role="alert"><Icon name="warn" /><div>{error}</div><button className="icon-btn" onClick={() => setError(null)} aria-label="Dismiss"><Icon name="x" size={16} /></button></div>}
+        {doc.source.kind === 'live' && <div className="devbar"><Icon name="info" size={15} /><span><b>{t('dev.mode')}</b>{t('dev.text')}</span><button className="link" onClick={async () => { const t = doc.files.get('tariff.json'); setManifestSheet(JSON.stringify(await manifestFor(doc.files, t ? JSON.parse(new TextDecoder().decode(t)) : {}), null, 2)); }}>{t('dev.showManifest')}</button></div>}
+        {error && <div className="alert alert--error wide" role="alert"><Icon name="warn" /><div>{error}</div><button className="icon-btn" onClick={() => setError(null)} aria-label={t('alert.dismiss')}><Icon name="x" size={16} /></button></div>}
 
-        {!valid && view !== 'problems' && view !== 'json' && view !== 'translations' && <div className="alert alert--error wide"><Icon name="warn" /><div>This price list has {summary.errors.length} error{summary.errors.length === 1 ? '' : 's'} that block it: it cannot be used until they are fixed. <button className="link" onClick={() => setView('problems')}>See the problems</button></div></div>}
+        {!valid && view !== 'problems' && view !== 'json' && view !== 'translations' && <div className="alert alert--error wide"><Icon name="warn" /><div>{tp('alert.blocked', summary.errors.length)}<button className="link" onClick={() => setView('problems')}>{t('alert.seeProblems')}</button></div></div>}
 
         <div className={`layout layout--${view}`}>
           {valid && (view === 'catalogue' || view === 'configure') && !narrow && catalogue.ranges.length > 0 && (
             <aside className="side"><Tree ranges={catalogue.ranges} path={path} setPath={(p) => { setPath(p); setView('catalogue'); setQuery(''); }} unranged={catalogue.products.filter((p) => !JSON.stringify(catalogue.ranges).includes(`"id":"${p.id}"`))} onPick={pick} current={input?.product} /></aside>
           )}
           <main className="main" id="main">
-            <Boundary resetKey={`${view}|${input?.product}`} context={`showing ${view}`} onError={(e, c) => setExtra((cur) => [...cur, runtimeProblem(e, c ?? 'showing the page')])}>
+            <Boundary resetKey={`${view}|${input?.product}`} context={t('ctx.showing', { view })} onError={(e, c) => setExtra((cur) => [...cur, runtimeProblem(e, c ?? 'showing the page')])}>
             {view === 'catalogue' && valid && <Catalogue catalogue={catalogue} path={path} setPath={setPath} query={query} setQuery={setQuery} results={results} onPick={pick} unranged={unranged} />}
             {view === 'configure' && valid && (form ? <Configurator form={form} visual={ev.result.visual} result={ev.result} plugin3d={plugin3d} input={inputEff} actions={actions} changedProps={changes.props} showHidden={showHidden} setShowHidden={setShowHidden} onBack={() => setView('catalogue')} crumbs={[]} />
-              : ev?.error ? <div className="alert alert--error"><Icon name="warn" /><div>{ev.error}</div></div> : <p className="hint pad">Choose a product in the catalogue.</p>)}
+              : ev?.error ? <div className="alert alert--error"><Icon name="warn" /><div>{ev.error}</div></div> : <p className="hint pad">{t('hint.chooseProduct')}</p>)}
             {view === 'cases' && valid && <Cases report={cases} onLoad={(i) => { setInput({ ...freshInput(i.product, {}, summary), ...structuredClone(i) }); if (i.language) setLanguage(i.language); if (i.market) setMarket(i.market); setView('configure'); }} />}
             {view === 'translations' && valid && <Translations />}
             {view === 'json' && valid && <JsonView input={inputEff && cleanInput(inputEff)} result={ev?.result} tariff={tariff} name={summary.id ?? 'tariff'} />}
             {view === 'problems' && <Problems problems={problems} onGo={goProblem} canGo={goProduct} />}
             </Boundary>
           </main>
-          {view === 'configure' && form && !narrow && <div className="rail"><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? 'Add to quote' : 'Copy configured item'} /></div>}
+          {view === 'configure' && form && !narrow && <div className="rail"><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? t('add.toQuote') : t('add.copy')} /></div>}
         </div>
         {view === 'configure' && form && narrow && <SummaryBar form={form} changes={changes} onOpen={() => setSheet(true)} />}
-        {sheet && form && <Sheet title="Price summary" onClose={() => setSheet(false)} wide><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? 'Add to quote' : 'Copy configured item'} /></Sheet>}
-        {manifestSheet && <Sheet title="manifest.json for this folder" onClose={() => setManifestSheet(null)} wide><p className="hint">Every file but manifest.json, with its SHA-256. Save it as <code>manifest.json</code> when the package is ready to ship.</p><pre className="json json--sheet" tabIndex={0}>{manifestSheet}</pre><div className="summary__actions"><Copy text={manifestSheet} /><button className="btn btn--ghost btn--sm" onClick={() => downloadText('manifest.json', manifestSheet)}><Icon name="download" size={15} />Download</button></div></Sheet>}
+        {sheet && form && <Sheet title={t('summary.sheet')} onClose={() => setSheet(false)} wide><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? t('add.toQuote') : t('add.copy')} /></Sheet>}
+        {manifestSheet && <Sheet title={t('manifest.title')} onClose={() => setManifestSheet(null)} wide><p className="hint">{t('manifest.hint1')}<code>manifest.json</code>{t('manifest.hint2')}</p><pre className="json json--sheet" tabIndex={0}>{manifestSheet}</pre><div className="summary__actions"><Copy text={manifestSheet} /><button className="btn btn--ghost btn--sm" onClick={() => downloadText('manifest.json', manifestSheet)}><Icon name="download" size={15} />{t('common.download')}</button></div></Sheet>}
         {toast && <div className="toast" role="status"><Icon name="reset" size={15} />{toast}</div>}
         <input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />
         {dragging && <DropOverlay />}
@@ -451,29 +467,29 @@ export function OqfViewer(props = {}) {
   );
 }
 
-function DropOverlay() { return <div className="dropveil" aria-hidden="true"><div><Icon name="upload" size={36} /><strong>Drop to open this tariff</strong></div></div>; }
+function DropOverlay() { return <div className="dropveil" aria-hidden="true"><div><Icon name="upload" size={36} /><strong>{t('drop.title')}</strong></div></div>; }
 
 function OpenMenu({ onClose, onFiles, onUrl, onExample, onPickFolder, canLive, lastFolderName, onReopenFolder, hosted: isHosted }) {
   const file = useRef(null), dir = useRef(null);
   const [url, setUrl] = useState('');
   return (
-    <Sheet title="Open a tariff" onClose={onClose}>
+    <Sheet title={t('open.title')} onClose={onClose}>
       <div className="openmenu">
         <div className="openmenu__row">
-          <button className="btn" onClick={() => file.current.click()}><Icon name="file" size={16} />Choose a file</button>
-          <button className="btn btn--ghost" disabled={!canLive} onClick={onPickFolder} title={canLive ? 'Open a folder and reload it whenever you save a file' : 'Your browser cannot watch a folder (it needs showDirectoryPicker: Chrome or Edge). Use the snapshot folder button instead.'}><Icon name="folder" size={16} />Open a folder (live)</button>
-          {!canLive && <button className="btn btn--ghost" onClick={() => dir.current.click()}><Icon name="folder" size={16} />Choose a folder (snapshot)</button>}
-          {lastFolderName && <button className="btn btn--ghost" onClick={onReopenFolder}><Icon name="reset" size={16} />Reopen {lastFolderName}</button>}
+          <button className="btn" onClick={() => file.current.click()}><Icon name="file" size={16} />{t('open.chooseFile')}</button>
+          <button className="btn btn--ghost" disabled={!canLive} onClick={onPickFolder} title={canLive ? t('open.liveTitle') : t('open.noLiveTitle')}><Icon name="folder" size={16} />{t('open.liveFolder')}</button>
+          {!canLive && <button className="btn btn--ghost" onClick={() => dir.current.click()}><Icon name="folder" size={16} />{t('open.snapshot')}</button>}
+          {lastFolderName && <button className="btn btn--ghost" onClick={onReopenFolder}><Icon name="reset" size={16} />{t('open.reopen', { name: lastFolderName })}</button>}
           <input ref={file} type="file" hidden accept=".json,.zip,.oqf" multiple onChange={(e) => onFiles([...e.target.files])} />
           <input ref={dir} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => onFiles([...e.target.files])} />
         </div>
         <form onSubmit={(e) => { e.preventDefault(); if (url.trim()) onUrl(url.trim()); }} className="drop__urlrow">
-          <input className="field" placeholder="https://…/tariff.json or …/package.zip" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Address of a tariff" />
-          <button className="btn" disabled={!url.trim()}><Icon name="link" size={16} />Open</button>
+          <input className="field" placeholder={t('open.urlPlaceholder')} value={url} onChange={(e) => setUrl(e.target.value)} aria-label={t('open.urlLabel')} />
+          <button className="btn" disabled={!url.trim()}><Icon name="link" size={16} />{t('open.go')}</button>
         </form>
-        <h3>Examples</h3>
+        <h3>{t('open.examples')}</h3>
         <ul className="picklist">{examples.map((e) => <li key={e.id}><button className="pick" onClick={() => onExample(e.id)}><span className="pick__text"><span>{e.title}{e.language ? ` (${e.language.toUpperCase()})` : ''}</span><small>{e.blurb}</small></span></button></li>)}</ul>
-        {isHosted && <a className="link" href="oqf-viewer.html" download>Download the viewer for offline use</a>}
+        {isHosted && <a className="link" href="oqf-viewer.html" download>{t('open.offline')}</a>}
       </div>
     </Sheet>
   );

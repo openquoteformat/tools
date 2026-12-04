@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -53,7 +53,7 @@ test('the tariff summary', async () => {
   assert.equal(status, 200);
   assert.equal(json.id, 'demo_outdoor');
   assert.equal(json.version, '2026.1');
-  assert.deepEqual(json.languages, ['en']);
+  assert.deepEqual(json.languages, ['en', 'fr']);
   assert.equal(json.validation.valid, true);
   assert.deepEqual(json.products.map((p) => p.id).sort(), ['bioclim_px', 'screen_zip']);
   assert.ok(json.supplier.length > 0);
@@ -271,7 +271,7 @@ test('the form carries the performances of the item and its certifications as ba
   assert.deepEqual(wide.certifications.map((c) => c.scheme), ['CE']);
   // the supplier's certificates are static: in the summary, not in a form
   const sum = (await shutter.call('GET', '/api/tariff')).json;
-  assert.deepEqual(sum.supplierCertifications.map((c) => [c.scheme, c.label, c.reference, c.validTo]), [['ISO-9001', 'Quality management system', 'ISO 9001:2015', '2028-06-30']]);
+  assert.deepEqual(sum.supplierCertifications.map((c) => [c.scheme, c.label, c.reference, c.validTo]), [['ISO-9001', { en: 'Quality management system', fr: 'Système de management de la qualité' }, 'ISO 9001:2015', '2028-06-30']]);
   // a tariff with none gives empty lists
   assert.deepEqual((await pergola.call('POST', '/api/eval', { input: { product: 'bioclim_px' } })).json.form.performances, []);
   assert.deepEqual((await pergola.call('GET', '/api/tariff')).json.supplierCertifications, []);
@@ -279,6 +279,7 @@ test('the form carries the performances of the item and its certifications as ba
 
 test('a certification logo is the first image of its media, served by /media; an instance has its own performances', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'oqf-cert-'));
+  cpSync(join(examples, 'roller-shutter/translations'), join(dir, 'translations'), { recursive: true }); // the example declares its catalogues
   mkdirSync(join(dir, 'media'));
   writeFileSync(join(dir, 'media', 'ce.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   const doc = JSON.parse(readFileSync(join(examples, 'roller-shutter/tariff.json'), 'utf8'));
@@ -302,7 +303,7 @@ const suite = join(fileURLToPath(import.meta.url), '../../../../spec/conformance
 test('the summary lists the markets; any language tag and market are accepted in the input, a wrong one is a 400', async () => {
   const w = await start(join(examples, 'window/tariff.json'));
   const s = (await w.call('GET', '/api/tariff')).json;
-  assert.deepEqual([s.markets, s.defaultMarket, s.languages], [['FR', 'BE'], 'FR', ['en', 'fr-BE', 'nl-BE']]);
+  assert.deepEqual([s.markets, s.defaultMarket, s.languages], [['FR', 'BE'], 'FR', ['en', 'fr', 'fr-BE', 'nl-BE']]);
   const be = await w.call('POST', '/api/eval', { input: { product: 'pvc_1', language: 'fr-BE', market: 'BE' } });
   assert.equal(be.status, 200);
   assert.equal(be.json.result.market, 'BE');

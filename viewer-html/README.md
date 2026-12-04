@@ -25,6 +25,7 @@ build that the website serves at `viewer/`.
 - **Translations**: coverage per language, the texts that fall back, a draft catalogue to translate.
 - **JSON**: the configured item, the result or the tariff, to copy or download.
 - **Problems**: a check like an IDE's, see below.
+- **Two languages, English and French, for the interface itself** (EN | FR switcher in the header, separate from the tariff language selector). Detected from the address (`ui=`, else `lang=`), else the visitor's saved choice, else `navigator.languages`; the tariff language is matched the same way with the format's fallback chain (fr-BE, fr, the tariff's default) and follows when the interface language is switched. A manual choice is saved. The React component takes a `uiLanguage` prop. Texts live in `src/i18n-dict.js` (a test checks that both dictionaries have the same keys); the problems the viewer itself produces are shown in French by `src/i18n-problems.js`.
 - Language, market, wording (trade or customer) and description variant selectors; light, dark or automatic theme; the state is in the URL
   hash (`#example=window&product=pvc_1&lang=fr-BE&market=BE&v.width=1500`) so a view can be shared.
 

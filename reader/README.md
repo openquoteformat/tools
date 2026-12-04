@@ -1,7 +1,7 @@
 # OpenQuote Format reference reader
 
 A reader for **OpenQuote Format 0.1** written only from the specification
-(the `spec` repository: `spec/spec/0.1/`, Parts 0, 1 and 2). JavaScript (ES modules), Node 22 or later (developed on Node 26),
+(the `spec` repository: `spec/spec/0.1/en/`, Parts 0, 1 and 2). JavaScript (ES modules), Node 22 or later (developed on Node 26),
 **no dependencies**, no build step. It writes its structure checks by hand, so they are compared with the
 JSON schemas (`schemas/0.1/check.mjs` in the `spec` repository, section "e"): every wrong tariff the schemas refuse, the reader refuses too.
 
@@ -171,5 +171,5 @@ bytes, and the median and 95th percentile of one change for the interpreter, the
 | `test/` | unit tests; they also run the conformance suite of the specification (`conformance/0.1/` of the sibling `spec` repository) and the examples |
 
 The open points of the specification, and the reading this reader chose for each, are kept with the
-design notes (`spec/spec/0.1/notes/` in the `spec` repository). Where the text is silent, the reader follows the text of the
+design notes (`spec/spec/0.1/en/notes/` in the `spec` repository). Where the text is silent, the reader follows the text of the
 specification as corrected by the review of 11 November 2026.

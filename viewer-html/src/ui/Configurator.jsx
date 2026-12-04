@@ -6,6 +6,7 @@ import { openingOf, openingPictogram, productPictogram, shapeOf, shapePictogram 
 import { colourOf } from '../colour.js';
 import { prettyUnit, formatDecimal } from '../format.js';
 import { View3D } from './View3D.jsx';
+import { t } from '../i18n.js';
 
 const SEV = { error: 'error', warning: 'warn', warn: 'warn', info: 'info' };
 
@@ -25,13 +26,13 @@ function valueVisual(v, prop, mediaSrc, interior) {
 
 /** "+120.00" or "-10.00" next to a value: what choosing it would do to the unit total, as the tariff computes it. */
 function DeltaBadge({ path, propId, valueId }) {
-  const { priceDelta, summary, lang } = useApp();
+  const { priceDelta, summary, uiLang: lang } = useApp();
   const d = priceDelta(path, propId, valueId);
   if (d === null || d === undefined) return null;
-  if (d === 'blocked') return <span className="delta-badge delta-badge--blocked" title="Choosing this blocks the price list">blocked</span>;
-  if (/^-?0(\.0+)?$/.test(d)) return <span className="delta-badge delta-badge--free">included</span>;
+  if (d === 'blocked') return <span className="delta-badge delta-badge--blocked" title={t('cfg.blocksTitle')}>{t('cfg.blocked')}</span>;
+  if (/^-?0(\.0+)?$/.test(d)) return <span className="delta-badge delta-badge--free">{t('cfg.included')}</span>;
   const neg = d.startsWith('-');
-  return <span className={`delta-badge ${neg ? 'delta-badge--down' : ''}`} title={`Changes the unit total by ${d} ${summary.currency ?? ''}`}>{neg ? '' : '+'}{formatDecimal(d, lang)}</span>;
+  return <span className={`delta-badge ${neg ? 'delta-badge--down' : ''}`} title={t('cfg.deltaTitle', { d: formatDecimal(d, lang), cur: summary.currency ?? '' })}>{neg ? '' : '+'}{formatDecimal(d, lang)}</span>;
 }
 
 function Tile({ v, prop, path, selected, disabled, onPick, interior }) {
@@ -39,7 +40,7 @@ function Tile({ v, prop, path, selected, disabled, onPick, interior }) {
   const vis = valueVisual(v, prop, mediaSrc, interior);
   const has = vis.src || vis.svg || vis.swatch;
   return (
-    <button type="button" role="radio" aria-checked={selected} className={`opt-card${has ? '' : ' opt-card--flat'}${vis.swatch ? ' opt-card--swatch' : ''}`} aria-pressed={selected} disabled={disabled} onClick={onPick} title={disabled ? 'Not available with the current choices' : v.description ?? undefined}>
+    <button type="button" role="radio" aria-checked={selected} className={`opt-card${has ? '' : ' opt-card--flat'}${vis.swatch ? ' opt-card--swatch' : ''}`} aria-pressed={selected} disabled={disabled} onClick={onPick} title={disabled ? t('cfg.unavailable') : v.description ?? undefined}>
       {has && <Thumb {...vis} label={v.label} className={vis.swatch ? 'thumb--swatch' : 'thumb--tile'} />}
       <span className="cap"><i className="radio" /><span className="txt">{v.label}</span></span>
       {!selected && !disabled && <DeltaBadge path={path} propId={prop.id} valueId={v.id} />}
@@ -49,7 +50,7 @@ function Tile({ v, prop, path, selected, disabled, onPick, interior }) {
 
 /** Many values: a button that opens a searchable list; colours open a swatch grid grouped by surcharge. */
 function Picker({ prop, c, path, onPick, interior }) {
-  const { mediaSrc, priceDelta } = useApp();
+  const { mediaSrc, priceDelta, uiLang } = useApp();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const cur = c.options.find((o) => o.selected);
@@ -64,9 +65,9 @@ function Picker({ prop, c, path, onPick, interior }) {
     const extra = rows.filter((r) => !free.includes(r));
     const grid = (rs) => <div className="swatch-grid">{rs.map(({ o, v, d }) => (
       <button key={o.id} type="button" role="option" aria-selected={o.selected} disabled={o.disabled} className={`swatch-btn${o.selected ? ' is-selected' : ''}`} onClick={() => pick(o.id)} title={o.label}>
-        <i style={{ background: v.swatch }} /><span>{o.label}</span>{d && d !== 'blocked' && !/^-?0(\.0+)?$/.test(d) && <small>{d.startsWith('-') ? '' : '+'}{d}</small>}
+        <i style={{ background: v.swatch }} /><span>{o.label}</span>{d && d !== 'blocked' && !/^-?0(\.0+)?$/.test(d) && <small>{d.startsWith('-') ? '' : '+'}{formatDecimal(d, uiLang)}</small>}
       </button>))}</div>;
-    body = <>{free.length > 0 && <><p className="grid-title">{extra.length ? 'Standard, no surcharge' : 'Colours'}</p>{grid(free)}</>}{extra.length > 0 && <><p className="grid-title">With a surcharge or made to order</p>{grid(extra)}</>}</>;
+    body = <>{free.length > 0 && <><p className="grid-title">{extra.length ? t('cfg.standard') : t('cfg.colours')}</p>{grid(free)}</>}{extra.length > 0 && <><p className="grid-title">{t('cfg.surcharge')}</p>{grid(extra)}</>}</>;
   } else {
     body = (
       <ul className="picklist" role="listbox" aria-label={prop.label}>
@@ -76,13 +77,13 @@ function Picker({ prop, c, path, onPick, interior }) {
             <li key={o.id}>
               <button role="option" aria-selected={o.selected} disabled={o.disabled} className={`pick${o.selected ? ' is-selected' : ''}`} onClick={() => pick(o.id)}>
                 {(vis.src || vis.svg || vis.swatch) ? <Thumb {...vis} label={o.label} className="thumb--mini" /> : <span className="thumb thumb--mini thumb--none" />}
-                <span className="pick__text"><span>{o.label}</span><small className="mono">{o.id}</small>{o.disabled && <small className="pick__why">Not available with the current choices</small>}</span>
+                <span className="pick__text"><span>{o.label}</span><small className="mono">{o.id}</small>{o.disabled && <small className="pick__why">{t('cfg.unavailable')}</small>}</span>
                 {o.selected && <Icon name="check" />}
               </button>
             </li>
           );
         })}
-        {!list.length && <li className="pick__empty">No value contains “{q}”.</li>}
+        {!list.length && <li className="pick__empty">{t('cfg.noValue', { q })}</li>}
       </ul>
     );
   }
@@ -90,13 +91,13 @@ function Picker({ prop, c, path, onPick, interior }) {
     <>
       <button type="button" className="picker" disabled={c.disabled} onClick={() => { setQ(''); setOpen(true); }} aria-haspopup="dialog">
         {cur && (curVis.src || curVis.svg || curVis.swatch) && <Thumb {...curVis} label={cur.label} className="thumb--mini" />}
-        <span className={cur ? '' : 'picker__none'}>{cur ? cur.label : 'Choose…'}</span>
+        <span className={cur ? '' : 'picker__none'}>{cur ? cur.label : t('cfg.choose')}</span>
         <Icon name="down" size={16} />
       </button>
       {open && (
         <Sheet title={prop.label} onClose={() => setOpen(false)} wide={swatches}>
-          {c.options.length > 8 && <label className="search search--sheet"><Icon name="search" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${c.options.length} values`} aria-label="Search values" /></label>}
-          {!prop.required && !q && <button className="pick" onClick={() => pick(null)} aria-selected={c.value === null}><span className="pick__none">None</span>{c.value === null && <Icon name="check" />}</button>}
+          {c.options.length > 8 && <label className="search search--sheet"><Icon name="search" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cfg.searchValues', { n: c.options.length })} aria-label={t('cfg.searchValuesLabel')} /></label>}
+          {!prop.required && !q && <button className="pick" onClick={() => pick(null)} aria-selected={c.value === null}><span className="pick__none">{t('cfg.none')}</span>{c.value === null && <Icon name="check" />}</button>}
           {body}
         </Sheet>
       )}
@@ -128,14 +129,14 @@ function NumberField({ prop, c, onSet, onReset }) {
   return (
     <div className="numfield">
       <div className={`numfield__box${bad ? ' is-error' : ''}`}>
-        <button type="button" className="stepper" aria-label={`Decrease ${prop.label}`} disabled={c.disabled} onClick={() => bump(-1)}>−</button>
+        <button type="button" className="stepper" aria-label={t('cfg.decrease', { label: prop.label })} disabled={c.disabled} onClick={() => bump(-1)}>−</button>
         <input className="field field--num" inputMode="decimal" value={text} disabled={c.disabled} aria-invalid={bad} aria-label={prop.label}
           onChange={(e) => setText(e.target.value)} onBlur={() => commit(text)} onKeyDown={(e) => { if (e.key === 'Enter') commit(text); if (e.key === 'ArrowUp') { e.preventDefault(); bump(1); } if (e.key === 'ArrowDown') { e.preventDefault(); bump(-1); } }} />
-        <button type="button" className="stepper" aria-label={`Increase ${prop.label}`} disabled={c.disabled} onClick={() => bump(1)}>+</button>
+        <button type="button" className="stepper" aria-label={t('cfg.increase', { label: prop.label })} disabled={c.disabled} onClick={() => bump(1)}>+</button>
         {c.unit && <span className="numfield__unit">{prettyUnit(c.unit)}</span>}
       </div>
-      {slider && <input type="range" className="range" min={c.min} max={c.max} step={step} disabled={c.disabled} value={Number(c.value === '' ? c.min : c.value)} aria-label={`${prop.label} slider`} onChange={(e) => setText(e.target.value)} />}
-      {bad && <span className="hint hint--error">Not a number. Use digits and a dot, like 1250 or 12.5.</span>}
+      {slider && <input type="range" className="range" min={c.min} max={c.max} step={step} disabled={c.disabled} value={Number(c.value === '' ? c.min : c.value)} aria-label={t('cfg.slider', { label: prop.label })} onChange={(e) => setText(e.target.value)} />}
+      {bad && <span className="hint hint--error">{t('cfg.notNumber')}</span>}
     </div>
   );
 }
@@ -172,11 +173,11 @@ function Field({ node, prop, path, actions, changed, interior }) {
   const cls = `field-row${changed ? ' is-changed' : ''}${prop.visible ? '' : ' is-hidden'}${msgs.some((m) => m.severity === 'error') || rejected ? ' has-error' : ''}${bool ? ' field-row--bool' : ''}`;
   const tags = (
     <span className="field-row__tags">
-      {locked && <span className="tag tag--lock" title="The parent product sets this value"><Icon name="lock" size={12} />Set by parent</span>}
-      {!locked && prop.visible && prop.origin === 'default' && <span className="tag">Default</span>}
-      {!prop.visible && <span className="tag">Hidden by a rule</span>}
-      {prop.stage === 'order' && <span className="tag">Order stage</span>}
-      {explicit && !locked && <button type="button" className="reset" onClick={() => actions.reset(path, prop.id)} title="Back to the tariff's default"><Icon name="reset" size={13} />Reset</button>}
+      {locked && <span className="tag tag--lock" title={t('cfg.byParent')}><Icon name="lock" size={12} />{t('cfg.setByParent')}</span>}
+      {!locked && prop.visible && prop.origin === 'default' && <span className="tag">{t('cfg.default')}</span>}
+      {!prop.visible && <span className="tag">{t('cfg.hidden')}</span>}
+      {prop.stage === 'order' && <span className="tag">{t('cfg.orderStage')}</span>}
+      {explicit && !locked && <button type="button" className="reset" onClick={() => actions.reset(path, prop.id)} title={t('cfg.resetTitle')}><Icon name="reset" size={13} />{t('cfg.reset')}</button>}
     </span>
   );
   return (
@@ -190,15 +191,15 @@ function Field({ node, prop, path, actions, changed, interior }) {
       ) : (
         <>
           <div className="field-row__head">
-            <label className="field-row__label">{prop.label}{prop.required && <b title="Required" aria-label="required"> *</b>}</label>
+            <label className="field-row__label">{prop.label}{prop.required && <b title={t('cfg.required')} aria-label={t('cfg.requiredLabel')}> *</b>}</label>
             {tags}
           </div>
           {prop.description && <p className="field-row__desc">{prop.description}</p>}
           <Control prop={p} c={c} path={path} interior={interior} onSet={(v) => actions.set(path, prop.id, v)} onReset={() => actions.reset(path, prop.id)} />
-          {(prop.type === 'number' && (prop.min !== null || prop.max !== null)) && <span className="hint">{prop.min ?? '…'} to {prop.max ?? '…'}{prop.unit ? ` ${prettyUnit(prop.unit)}` : ''}{prop.step ? `, step ${prop.step}` : ''}</span>}
+          {(prop.type === 'number' && (prop.min !== null || prop.max !== null)) && <span className="hint">{t('cfg.range', { min: prop.min ?? '…', max: prop.max ?? '…' })}{prop.unit ? ` ${prettyUnit(prop.unit)}` : ''}{prop.step ? t('cfg.step', { n: prop.step }) : ''}</span>}
         </>
       )}
-      {rejected && <div className="msg msg--error" role="alert"><Icon name="warn" size={15} /><span>Not used: {JSON.stringify(rejected.value)} is out of range or not allowed. The tariff keeps what you typed and reports it; nothing is corrected silently.</span></div>}
+      {rejected && <div className="msg msg--error" role="alert"><Icon name="warn" size={15} /><span>{t('cfg.rejected', { v: JSON.stringify(rejected.value) })}</span></div>}
       {msgs.map((m, i) => <Message key={i} m={m} />)}
     </div>
   );
@@ -239,7 +240,7 @@ function StepRail({ steps }) {
   }, [steps]);
   if (steps.length < 2) return null;
   return (
-    <nav className="steprail" aria-label="Steps">
+    <nav className="steprail" aria-label={t('cfg.steps')}>
       {steps.map((s, i) => (
         <button key={s.id} className={`step${active === s.id ? ' is-active' : ''}${s.done ? ' is-done' : ''}${s.error ? ' is-error' : ''}`} onClick={() => document.getElementById(`step-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
           <span className="step__dot">{s.error ? '!' : s.done ? <Icon name="check" size={12} /> : i + 1}</span><span className="step__label">{s.label}</span>
@@ -268,7 +269,7 @@ export function ItemForm({ node, path, actions, changedProps, showHidden, depth 
         return gid === null ? <div key="_" className="group-plain">{fields}</div> : <Group key={gid} gid={`${path.join('-')}${gid}`} title={node.groups.find((g) => g.id === gid)?.label ?? gid} count={props.length} state={groupState(props, node)}>{fields}</Group>;
       })}
       {node.components.map((c) => <ComponentBox key={c.id} c={c} path={path} actions={actions} changedProps={changedProps} showHidden={showHidden} depth={depth} />)}
-      {node.ignored.length > 0 && <p className="hint">Ignored inputs: {node.ignored.map((x) => <code key={x}>{x} </code>)}</p>}
+      {node.ignored.length > 0 && <p className="hint">{t('cfg.ignored')}{node.ignored.map((x) => <code key={x}>{x} </code>)}</p>}
     </div>
   );
 }
@@ -281,7 +282,7 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
       <header className="subproduct__head">
         <Icon name="cube" size={18} />
         <h3>{c.label}</h3>
-        {c.userPlaced ? <span className="chip">{c.instances.length} of {c.max}</span> : <span className="chip">{c.instances.length ? 'Added by a rule' : 'Not present'}</span>}
+        {c.userPlaced ? <span className="chip">{t('cfg.count', { n: c.instances.length, max: c.max })}</span> : <span className="chip">{c.instances.length ? t('cfg.addedByRule') : t('cfg.notPresent')}</span>}
       </header>
       {c.description && <p className="field-row__desc">{c.description}</p>}
       {c.instances.map((inst) => {
@@ -291,7 +292,7 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
             <summary>
               <Thumb svg={productPictogram(inst.visual, 40)} src={inst.media && mediaSrc(inst.media.path)} label={inst.label} className="thumb--mini" />
               <span className="instance__name">{inst.label}</span><span className="mono instance__id">{inst.product}</span>
-              {c.userPlaced && <button type="button" className="btn btn--ghost btn--sm" onClick={(e) => { e.preventDefault(); actions.remove(path, c.id, inst.inputIndex); }}>Remove</button>}
+              {c.userPlaced && <button type="button" className="btn btn--ghost btn--sm" onClick={(e) => { e.preventDefault(); actions.remove(path, c.id, inst.inputIndex); }}>{t('cfg.remove')}</button>}
             </summary>
             <ItemForm node={inst} path={here} actions={actions} changedProps={changedProps} showHidden={showHidden} depth={depth + 1} />
           </details>
@@ -299,8 +300,8 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
       })}
       {c.userPlaced && c.instances.length < c.max && (
         <div className="subproduct__add">
-          {c.accepts.length > 1 && <select className="field" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={`Product to add as ${c.label}`}>{c.accepts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>}
-          <button type="button" className="btn btn--ghost" onClick={() => actions.add(path, c.id, pick ?? c.accepts[0].id)}><Icon name="plus" size={16} />Add {c.accepts.length === 1 ? c.accepts[0].label : c.label}</button>
+          {c.accepts.length > 1 && <select className="field" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('cfg.productToAdd', { label: c.label })}>{c.accepts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>}
+          <button type="button" className="btn btn--ghost" onClick={() => actions.add(path, c.id, pick ?? c.accepts[0].id)}><Icon name="plus" size={16} />{t('cfg.add', { label: c.accepts.length === 1 ? c.accepts[0].label : c.label })}</button>
         </div>
       )}
     </section>
@@ -338,18 +339,18 @@ export function Configurator({ form, visual, result, plugin3d, input, actions, c
   }, [form]);
   return (
     <div className="configurator">
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <button onClick={onBack}><Icon name="list" size={14} />Catalogue</button>
+      <nav className="crumbs" aria-label={t('crumbs.label')}>
+        <button onClick={onBack}><Icon name="list" size={14} />{t('crumbs.catalogue')}</button>
         {crumbs.map((c) => <span key={c.id}><Icon name="chevron" size={13} /><button onClick={c.go}>{c.label}</button></span>)}
         <span><Icon name="chevron" size={13} /><span aria-current="page">{form.label}</span></span>
       </nav>
       <Hero form={form} visual={visual} input={input} />
-      {plugin3d && plugin3d.supports?.(result) !== false && <View3D plugin={plugin3d} result={result} />}
+      {plugin3d && (plugin3d.supports?.(result) !== false ? <View3D plugin={plugin3d} result={result} /> : <p className="msg view3d__na"><Icon name="cube" size={16} />{t('3d.na')}</p>)}
       <div className="product-opts">
-        <label className="mini"><span>Quantity</span><input className="field field--sm" inputMode="numeric" value={input.quantity ?? 1} onChange={(e) => { const n = parseNumber(e.target.value); if (n !== undefined && n > 0) actions.top({ quantity: n }); }} /></label>
-        <label className="mini"><span>Stage</span>
-          <select className="field field--sm" value={input.stage ?? 'quote'} onChange={(e) => actions.top({ stage: e.target.value })}><option value="quote">Quote</option><option value="order">Order</option></select></label>
-        <label className="mini mini--check"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /><span>Show properties hidden by rules</span></label>
+        <label className="mini"><span>{t('cfg.quantity')}</span><input className="field field--sm" inputMode="numeric" value={input.quantity ?? 1} onChange={(e) => { const n = parseNumber(e.target.value); if (n !== undefined && n > 0) actions.top({ quantity: n }); }} /></label>
+        <label className="mini"><span>{t('cfg.stage')}</span>
+          <select className="field field--sm" value={input.stage ?? 'quote'} onChange={(e) => actions.top({ stage: e.target.value })}><option value="quote">{t('cfg.stageQuote')}</option><option value="order">{t('cfg.stageOrder')}</option></select></label>
+        <label className="mini mini--check"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /><span>{t('cfg.showHidden')}</span></label>
       </div>
       <StepRail steps={steps} />
       <ItemForm node={form} path={[]} actions={actions} changedProps={changedProps} showHidden={showHidden} />

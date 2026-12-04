@@ -2,21 +2,22 @@ import { Component, createContext, useContext, useEffect, useRef } from 'react';
 import { Icon } from './icons.jsx';
 import { formatMoney, formatDecimal } from '../format.js';
 import { useEscape, useTween } from './hooks.js';
+import { t } from '../i18n.js';
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 /** An amount with its currency; `big` animates between values. */
 export function Money({ value, big = false, plain = false }) {
-  const { summary, lang } = useApp();
+  const { summary, uiLang: lang } = useApp();
   const shown = useTween(value ?? '');
   const text = formatMoney(big ? shown : value, summary?.currency, lang);
   return <span className={`money${big ? ' money--big' : ''}`} data-exact={value ?? ''}>{plain ? text : text}</span>;
 }
-export const Num = ({ value }) => formatDecimal(value, useApp().lang);
+export const Num = ({ value }) => formatDecimal(value, useApp().uiLang);
 
 export function StatusBadge({ status }) {
-  const label = { ok: 'Price ready', 'on-request': 'On request', blocked: 'Blocked' }[status] ?? status;
+  const label = ['ok', 'on-request', 'blocked'].includes(status) ? t(`status.${status}`) : status;
   return <span className={`badge badge--${status}`}><i />{label}</span>;
 }
 
@@ -44,7 +45,7 @@ export function Sheet({ title, onClose, children, wide = false }) {
     <div className="sheet-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={`sheet${wide ? ' sheet--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="sheet__grab" aria-hidden="true" />
-        <div className="sheet__head"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button></div>
+        <div className="sheet__head"><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label={t('common.close')}><Icon name="x" /></button></div>
         <div className="sheet__body">{children}</div>
       </div>
     </div>
@@ -69,7 +70,7 @@ export function Empty({ icon = 'search', title, children }) {
   return <div className="empty"><Icon name={icon} size={30} /><h3>{title}</h3>{children && <p>{children}</p>}</div>;
 }
 
-export function Copy({ text, label = 'Copy', done = 'Copied', className = 'btn btn--ghost btn--sm' }) {
+export function Copy({ text, label = t('common.copy'), done = t('common.copied'), className = 'btn btn--ghost btn--sm' }) {
   const ref = useRef(null);
   return (
     <button className={className} ref={ref} onClick={async () => {
@@ -96,7 +97,7 @@ export class Boundary extends Component {
     return (
       <div className="alert alert--error" role="alert">
         <Icon name="warn" />
-        <div><strong>This part of the page stopped working{this.props.context ? ` while ${this.props.context}` : ''}.</strong><br />{this.state.error.message}<br /><small>The rest of the viewer still works. The details are in the Problems tab.</small></div>
+        <div><strong>{t('boundary.stopped', { context: this.props.context ? t('boundary.while', { context: this.props.context }) : '' })}</strong><br />{this.state.error.message}<br /><small>{t('boundary.rest')}</small></div>
       </div>
     );
   }

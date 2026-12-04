@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 const here = dirname(fileURLToPath(import.meta.url));
 const spec = join(here, '..', '..', 'spec', 'examples');
 
-// esbuild and React come from this folder's node_modules (npm install), else from OQF_NODE_MODULES, else from the sibling studio checkout
-const roots = [join(here, 'node_modules'), process.env.OQF_NODE_MODULES, join(here, '..', '..', 'studio', 'node_modules')].filter((p) => p && existsSync(join(p, 'esbuild')));
+// esbuild and React come from this folder's node_modules (npm install), else from OQF_NODE_MODULES
+const roots = [join(here, 'node_modules'), process.env.OQF_NODE_MODULES].filter((p) => p && existsSync(join(p, 'esbuild')));
 if (!roots.length) throw new Error('esbuild not found: run `npm install` in tools/viewer-html, or set OQF_NODE_MODULES');
 const nodeModules = roots[0];
 const esbuild = await import(pathToFileURL(join(nodeModules, 'esbuild', 'lib', 'main.js')).href);

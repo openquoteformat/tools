@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Please keep every change in English, keep the tests green (see README.md), and use only fictitious examples (no real supplier or brand names).
+Thank you for helping. Please keep every change in English, keep the tests green (see `AGENTS.md`), and use only fictitious examples (no real supplier or brand names).
 
 ## Contributor licence agreement
 

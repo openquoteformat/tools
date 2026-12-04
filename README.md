@@ -45,3 +45,4 @@ Dual licence: **AGPL-3.0-only** ([LICENSE](LICENSE)) and a **commercial licence*
 
 The OpenQuote Format specification itself is separate and free to implement (see the `spec` repository).
 
+For AI coding agents: read [AGENTS.md](AGENTS.md).

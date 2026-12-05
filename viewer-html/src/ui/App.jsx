@@ -315,6 +315,11 @@ export function OqfViewer(props = {}) {
     }
     return c.get(id);
   }, [plugin3d, doc, tariff, summary]);
+  // a 3D capture of a configured item ({ visual, components }), for products the 2D pictograms do not draw; null without the 3D plugin
+  const capture3d = useCallback((item, size = 480) => {
+    if (!plugin3d?.thumbnail || plugin3d.supports?.(item) === false) return null;
+    return (queue.current = queue.current.then(() => Promise.resolve(plugin3d.thumbnail(item, { width: size, height: size })).catch(() => null)));
+  }, [plugin3d]);
 
   const mediaSrc = useCallback((p) => (doc?.base ? new URL(p, doc.base).href : urlsRef.current?.get(p) ?? null), [doc]);
   const cases = useMemo(() => (doc && valid ? runAllCases(tariff, doc.pkg.cases) : null), [doc, valid, tariff]);
@@ -387,7 +392,7 @@ export function OqfViewer(props = {}) {
   }, [view]);
 
   const markets = summary?.markets ?? [];
-  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
+  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
 
   if (stage === 'loading') return <Loading phase={progress.phase} fraction={progress.fraction} detail={progress.detail} />;
   if (stage === 'landing' || !doc) return <><Landing key={uiLang} uiLang={uiLang} onUiLang={chooseUi} onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;

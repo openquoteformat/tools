@@ -21,6 +21,12 @@ const SMALL = [
   ['roller-shutter', 'Roller shutter', 'A made-to-measure shutter with a price grid by height and width, motors and accessories.'],
   ['window', 'Windows in three languages', 'PVC and aluminium windows, French and Dutch catalogues, two markets, measures and performances.'],
   ['entrance-door', 'Entrance door', 'A door with side panels, glazing and hardware, and the certifications it carries.'],
+  ['kitchen-cabinet', 'Kitchen base cabinet', 'A cabinet made of products: fronts, worktop and inserts, each priced on its own, sized by the cabinet.'],
+  ['bathroom-vanity', 'Bathroom vanity unit', 'A vanity with its basin top, mirror or mirror cabinet and taps; rules of the unit read its children.'],
+  ['office-bench', 'Office bench', 'Two to six face-to-face desks on one frame, with acoustic screens and pedestals.'],
+  ['fitted-wardrobe', 'Fitted wardrobe', 'A made-to-measure wardrobe split into bays, each a product, behind sliding or hinged doors.'],
+  ['bicycle', 'City bike', 'Another trade, three levels deep: bike, wheels, tyres, and panniers.'],
+  ['car', 'Sedan with trims and packs', 'A trim to choose first (essential, medium, premium); option packs include, reprice or remove options.'],
 ];
 function readDir(dir, base = dir) {
   const out = {};

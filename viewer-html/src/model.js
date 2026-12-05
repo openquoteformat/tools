@@ -121,7 +121,6 @@ export function catalogueView(tariff, { language, market, variant = 'default', a
   return applyMarket(listProducts(tariff, L), listRanges(tariff, L, describeFor), list);
 }
 
-/** Add `swatch` (a CSS colour or null) to every choice value of a form, recursively. */
 /** Copy the `visual` of each result item onto its form item (the form is built from definitions, the visual comes from the result). */
 export function addVisuals(form, result) {
   form.visual = result.visual ?? null;
@@ -132,6 +131,7 @@ export function addVisuals(form, result) {
   return form;
 }
 
+/** Add `swatch` (a CSS colour or null) and `image` (the path of its first image medium, or null) to every choice value of a form, recursively. */
 export function addSwatches(tariff, form) {
   let def;
   try { def = effectiveDefinition(tariff, form.product); } catch { def = null; }
@@ -139,7 +139,10 @@ export function addSwatches(tariff, form) {
     if (p.type !== 'choice' || !def) continue;
     const dp = def.properties.find((x) => x.id === p.id);
     const vs = dp ? choiceValues(tariff, dp) : [];
-    p.values.forEach((v, i) => { v.swatch = swatchOf({ ...(Array.isArray(dp?.values) ? dp.values[i] : {}), ...(vs[i] ?? {}) }, v); });
+    p.values.forEach((v, i) => {
+      v.swatch = swatchOf({ ...(Array.isArray(dp?.values) ? dp.values[i] : {}), ...(vs[i] ?? {}) }, v);
+      v.image = imageOf(vs.find((x) => x.id === v.id)?.raw?.media); // media is an array (section 2.4): its first image
+    });
   }
   for (const c of form.components) for (const inst of c.instances) addSwatches(tariff, inst);
   return form;

@@ -91,6 +91,20 @@ test('model: evaluate a product and describe its form with a swatch and visual',
   assert.ok(v.form.properties.some((x) => x.type === 'choice' && x.values.some((c) => c.swatch)), 'RAL labels give swatches');
   assert.match(v.result.unitTotal, /^\d+\.\d\d$/);
 });
+test('model: a choice value carries the image of its media (an array, section 2.4), for the option tiles', async () => {
+  const files = example('car');
+  const doc = JSON.parse(new TextDecoder().decode(files.get('tariff.json')));
+  const trim = doc.products.sedan.properties.find((x) => x.id === 'trim');
+  trim.values[2].media = [{ path: 'media/doc.pdf', role: 'document' }, { path: 'media/trim-premium.svg', role: 'icon' }];
+  delete trim.values[0].media; // essential: no picture
+  files.set('tariff.json', enc(doc));
+  files.set('media/trim-premium.svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'));
+  const p = await assemblePackage(files);
+  const v = evaluateView(p.tariff, freshInput('sedan', { trim: 'premium' }, summarize(p.tariff)));
+  const values = v.form.properties.find((x) => x.id === 'trim').values;
+  assert.equal(values.find((x) => x.id === 'premium').image, 'media/trim-premium.svg', 'the first image of the array, not the document');
+  assert.equal(values.find((x) => x.id === 'essential').image, null);
+});
 test('model: a bad input comes back as an error text, not an exception', async () => {
   const p = await assemblePackage(example('window'));
   assert.ok(evaluateView(p.tariff, { product: 'does_not_exist' }).error);

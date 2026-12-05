@@ -206,20 +206,18 @@ function generic(v, size) {
  */
 export function productPictogram(visual, size = 64) {
   if (!visual || typeof visual !== 'object') return null;
-  const t = String(visual.type ?? '');
-  if (t.startsWith('window')) return windowOrDoor(visual, size);
-  if (t.startsWith('door')) return door(visual, size);
-  if (t.startsWith('roller-shutter')) return shutter(visual, size);
-  if (t.startsWith('awning')) return awning(visual, size);
-  if (t.startsWith('screen')) return screen(visual, size);
-  if (t.startsWith('pergola')) return pergola(visual, size);
-  if (t.startsWith('garage-door')) return garage(visual, size);
-  if (t.startsWith('swing-shutter')) return swingShutter(visual, size);
-  if (t.startsWith('venetian')) return venetian(visual, size);
-  if (t.startsWith('insect-screen')) return insectScreen(visual, size);
-  if (t.startsWith('gate')) return gate(visual, size);
-  return generic(visual, size);
+  const draw = drawerOf(visual);
+  return draw ? draw(visual, size) : generic(visual, size);
 }
+
+// the families drawn in 2D, by the start of the visual type
+const DRAWERS = [['window', (v, s) => windowOrDoor(v, s)], ['door', (v, s) => door(v, s)], ['roller-shutter', (v, s) => shutter(v, s)],
+  ['awning', (v, s) => awning(v, s)], ['screen', (v, s) => screen(v, s)], ['pergola', (v, s) => pergola(v, s)], ['garage-door', (v, s) => garage(v, s)],
+  ['swing-shutter', (v, s) => swingShutter(v, s)], ['venetian', (v, s) => venetian(v, s)], ['insect-screen', (v, s) => insectScreen(v, s)], ['gate', (v, s) => gate(v, s)]];
+const drawerOf = (visual) => { const t = String(visual?.type ?? ''); return DRAWERS.find(([k]) => t.startsWith(k))?.[1] ?? null; };
+
+/** True when the family of the visual has its own 2D drawing; the others get a generic frame (a 3D capture is better, when there is one). */
+export const hasPictogram = (visual) => !!visual && typeof visual === 'object' && drawerOf(visual) !== null;
 
 /** What kind of opening a choice value stands for (by its id or label), or null. `side` for a left / right choice. */
 export function openingOf(id, label = '') {

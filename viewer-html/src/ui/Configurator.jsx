@@ -2,21 +2,23 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { Sheet, Thumb, useApp } from './common.jsx';
 import { controlOf, parseNumber } from '../controls.js';
-import { openingOf, openingPictogram, productPictogram, shapeOf, shapePictogram } from '../pictogram.js';
+import { hasPictogram, openingOf, openingPictogram, productPictogram, shapeOf, shapePictogram } from '../pictogram.js';
+import { imageOf } from '../model.js';
 import { colourOf } from '../colour.js';
 import { prettyUnit, formatDecimal } from '../format.js';
 import { View3D } from './View3D.jsx';
+import { translateMessage } from '../i18n-problems.js';
 import { t } from '../i18n.js';
 
 const SEV = { error: 'error', warning: 'warn', warn: 'warn', info: 'info' };
 
 function Message({ m }) {
-  return <div className={`msg msg--${SEV[m.severity] ?? 'info'}`} role={m.severity === 'error' ? 'alert' : undefined}><Icon name={m.severity === 'error' || m.severity === 'warning' ? 'warn' : 'info'} size={15} /><span>{m.text ?? m.code}</span></div>;
+  return <div className={`msg msg--${SEV[m.severity] ?? 'info'}`} role={m.severity === 'error' ? 'alert' : undefined}><Icon name={m.severity === 'error' || m.severity === 'warning' ? 'warn' : 'info'} size={15} /><span>{translateMessage(m).text ?? m.code}</span></div>;
 }
 
 /** The picture of one choice value: its image, a colour swatch, or a pictogram of the opening or box shape it stands for. */
 function valueVisual(v, prop, mediaSrc, interior) {
-  if (v.media) return { src: mediaSrc(v.media.path) };
+  if (v.image) return { src: mediaSrc(v.image) }; // the value's own picture, from its media
   if (v.swatch) return { swatch: v.swatch };
   if (prop.shapeLike) { const s = shapeOf(v.id, v.label); if (s) return { svg: shapePictogram(s, interior) }; }
   const o = prop.openingLike ? openingOf(v.id, v.label) : null;
@@ -309,14 +311,28 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
 }
 
 /** The large live picture at the top: the product drawn from its visual, updated on every change (3D in the 3D build). */
+// what the 3D plugin draws: the visual and the components, recursively
+const drawable = (f) => ({ visual: f.visual ?? null, components: (f.components ?? []).map((c) => ({ id: c.id, instances: c.instances.map(drawable) })) });
+
 function Hero({ form, visual, input }) {
-  const { mediaSrc } = useApp();
+  const { mediaSrc, capture3d } = useApp();
+  const own = Array.isArray(form.media) ? imageOf(form.media) : form.media?.path ?? null; // the product's own picture
   const svg = productPictogram(visual, 120);
+  // no 2D drawing for this family (car, bicycle, furniture...): a 3D capture of the configuration, redone after each change
+  const [shot, setShot] = useState(null);
+  const want = !own && visual && !hasPictogram(visual);
+  const key = want ? JSON.stringify(drawable({ ...form, visual })) : '';
+  useEffect(() => {
+    if (!want) { setShot(null); return undefined; }
+    let on = true;
+    const timer = setTimeout(() => { Promise.resolve(capture3d?.(drawable({ ...form, visual }))).then((u) => { if (on && u) setShot(u); }); }, 250);
+    return () => { on = false; clearTimeout(timer); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const dims = ['width', 'height', 'projection', 'depth'].map((k) => (visual?.[k] ? `${k === 'width' ? '↔' : k === 'height' ? '↕' : '⇲'} ${visual[k]} mm` : null)).filter(Boolean);
   return (
     <header className="hero">
       <div className="hero__stage">
-        {form.media ? <img src={mediaSrc(form.media.path)} alt="" /> : svg ? <span key={svg.length + (visual?.width ?? 0)} className="hero__svg" dangerouslySetInnerHTML={{ __html: svg }} /> : <span className="thumb__ph">{form.label.slice(0, 2).toUpperCase()}</span>}
+        {own ? <img src={mediaSrc(own)} alt="" /> : shot ? <img className="hero__shot" src={shot} alt={form.label} /> : svg ? <span key={svg.length + (visual?.width ?? 0)} className="hero__svg" dangerouslySetInnerHTML={{ __html: svg }} /> : <span className="thumb__ph">{form.label.slice(0, 2).toUpperCase()}</span>}
         {dims.length > 0 && <span className="hero__dims mono">{dims.join('   ')}</span>}
       </div>
       <div className="hero__text">

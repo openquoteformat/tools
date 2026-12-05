@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { productPictogram, openingOf, openingPictogram } from '../src/pictogram.js';
+import { productPictogram, hasPictogram, openingOf, openingPictogram } from '../src/pictogram.js';
 
 test('a window with leaves draws one sash per leaf and the opening symbols', () => {
   const svg = productPictogram({ type: 'window/casement', width: 2400, height: 1400, leaves: [{ opening: 'tilt-turn', hinge: 'left' }, { opening: 'fixed' }], interiorColor: { ral: '9016' } });
@@ -23,4 +23,10 @@ test('openingOf reads the opening of a choice value', () => {
   assert.equal(openingOf('left', 'Left').side, 'left');
   assert.equal(openingOf('white', 'White'), null);
   assert.match(openingPictogram({ opening: 'tilt', side: null }), /<svg/);
+});
+
+test('hasPictogram: true for the families drawn in 2D, false for the others (car, bicycle, furniture), which use a 3D capture', () => {
+  for (const type of ['window/casement', 'door/entrance', 'roller-shutter', 'pergola/bioclimatic', 'gate/swing']) assert.equal(hasPictogram({ type }), true, type);
+  for (const type of ['car/sedan', 'bicycle/city', 'furniture/wardrobe', '']) assert.equal(hasPictogram({ type }), false, type);
+  assert.equal(hasPictogram(null), false);
 });

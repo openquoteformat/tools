@@ -359,6 +359,7 @@ table.cond{width:100%;border-collapse:collapse} table.cond td,table.cond th{padd
 .hero{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:var(--s5);align-items:center;margin:var(--s3) 0 var(--s4);padding:var(--s4);background:var(--panel);border:1px solid var(--rule);border-radius:var(--r-lg);box-shadow:var(--shadow)}
 .hero__stage{position:relative;display:grid;place-items:center;aspect-ratio:1/1;max-height:300px;width:100%;border-radius:var(--r-md);background:linear-gradient(rgba(31,79,191,.07) 1px,transparent 1px) 0 0/16px 16px,linear-gradient(90deg,rgba(31,79,191,.07) 1px,transparent 1px) 0 0/16px 16px,#eef3fa;color:#14233a;overflow:hidden}
 .hero__stage img{width:100%;height:100%;object-fit:contain;padding:8%}
+.hero__stage img.hero__shot{padding:3%;animation:swap .3s var(--ease)}
 .hero__svg{display:grid;place-items:center;width:100%;height:100%;padding:12% 14% 18%;animation:swap .3s var(--ease)} .hero__svg svg{width:100%;height:100%}
 @keyframes swap{from{opacity:.35;transform:scale(.97)}}
 .hero__dims{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:11px;color:#51607a;white-space:pre}

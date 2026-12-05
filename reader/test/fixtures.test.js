@@ -198,7 +198,7 @@ test('cli: a tampered package is refused with the file named', () => {
 
 // The official examples of the specification are used when present (they are written by the spec author).
 const OFFICIAL = join(here, '..', '..', '..', 'spec', 'examples');
-for (const name of ['roller-shutter', 'pergola', 'window', 'entrance-door']) {
+for (const name of ['roller-shutter', 'pergola', 'window', 'entrance-door', 'bicycle', 'kitchen-cabinet', 'bathroom-vanity', 'office-bench', 'fitted-wardrobe', 'car']) {
   const dir = join(OFFICIAL, name);
   test(`official example ${name}: valid and every case passes`, { skip: !existsSync(dir) && 'examples directory not present' }, () => {
     const t = loadTariff(join(dir, 'tariff.json'));

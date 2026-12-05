@@ -105,3 +105,23 @@ export function translateProblem(p) {
   for (const [re, to] of RULE_PARTS) rule = rule.replace(re, to);
   return { ...p, title, message, explanation, rule };
 }
+
+// ---- built-in messages of an evaluation (format §10.2) ----
+// The reader writes them in English; in French the viewer rewrites the ones it recognises by their code and their English
+// wording. A text the tariff wrote itself (a rule, the `unavailable` text of a price) does not match and is shown unchanged.
+const q = (s) => `« ${s} »`;
+const BUILT_IN = {
+  required: [/^'(.+)' is required\.$/, (n) => `Le champ ${q(n)} est obligatoire.`],
+  'out-of-range': [/^The value of '(.+)' is out of range\.$/, (n) => `La valeur de ${q(n)} est hors des limites permises.`],
+  'binding-rejected': [/^The value given to '(.+)' by the parent is not acceptable\.$/, (n) => `La valeur donnée à ${q(n)} par le produit parent n’est pas acceptée.`],
+  'component-count': [/^'(.+)': (\d+) instance\(s\), expected (\d+) to (\d+)\.$/, (n, g, a, b) => `${q(n)} : ${g} élément(s), attendu de ${a} à ${b}.`],
+  'price-unavailable': [/^The price of line '(.+)' is unavailable\.$/, (n) => `Le prix de la ligne ${q(n)} n’est pas disponible.`],
+};
+
+/** A message of a result in the interface language: a copy with a French `text` for a recognised built-in message, else the message itself. */
+export function translateMessage(m) {
+  if (uiLang() !== 'fr' || !m || typeof m.text !== 'string') return m;
+  const b = BUILT_IN[m.code];
+  const hit = b && m.text.match(b[0]);
+  return hit ? { ...m, text: b[1](...hit.slice(1)) } : m;
+}

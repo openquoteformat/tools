@@ -4,6 +4,7 @@ import { Money, StatusBadge, Copy, downloadText, Num, useApp } from './common.js
 import { applyConditions } from '../../../reader/src/browser.js';
 import { conditionsFrom } from '../model.js';
 import { prettyUnit } from '../format.js';
+import { translateMessage } from '../i18n-problems.js';
 import { t } from '../i18n.js';
 
 const KIND_ICON = { base: 'cube', option: 'plus', fee: 'tag', eco: 'leaf' };
@@ -99,7 +100,7 @@ export function Summary({ form, result, changes, input, onAdd, addLabel = t('add
 
       {msgs.length > 0 && (
         <ul className="msglist">
-          {msgs.map((m, i) => <li key={i} className={`msg msg--${m.severity === 'warning' ? 'warn' : m.severity}`}><Icon name={m.severity === 'error' ? 'warn' : m.severity === 'warning' ? 'warn' : 'info'} size={15} /><span>{m.who ? <b>{m.who}: </b> : null}{m.text ?? m.code}{m.on ? <small className="mono"> [{m.on}]</small> : null}</span></li>)}
+          {msgs.map((m, i) => <li key={i} className={`msg msg--${m.severity === 'warning' ? 'warn' : m.severity}`}><Icon name={m.severity === 'error' ? 'warn' : m.severity === 'warning' ? 'warn' : 'info'} size={15} /><span>{m.who ? <b>{m.who}: </b> : null}{translateMessage(m).text ?? m.code}{m.on ? <small className="mono"> [{m.on}]</small> : null}</span></li>)}
         </ul>
       )}
       {err && <div className="msg msg--error"><Icon name="warn" size={15} /><span>{err}</span></div>}

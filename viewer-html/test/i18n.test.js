@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { EN, FR } from '../src/i18n-dict.js';
 import { t, tp, setUiLang, detectUiLang, matchLanguage, uiLangOf } from '../src/i18n.js';
-import { translateProblem } from '../src/i18n-problems.js';
+import { translateProblem, translateMessage } from '../src/i18n-problems.js';
 import { syntaxProblem } from '../src/diagnostics.js';
 import { formatMoney } from '../src/format.js';
 
@@ -87,4 +87,20 @@ test('problems are shown in French and left alone in English', () => {
   assert.match(f.rule, /Syntaxe JSON/);
   assert.equal(p.title, 'Invalid JSON'); // the data itself is untouched
   setUiLang('en');
+});
+
+test('the built-in messages of the reader read in the interface language; the texts of the tariff stay as written', () => {
+  setUiLang('fr');
+  try {
+    assert.equal(translateMessage({ code: 'required', text: "'Finition' is required." }).text, 'Le champ «\u00a0Finition\u00a0» est obligatoire.');
+    assert.equal(translateMessage({ code: 'price-unavailable', text: "The price of line 'base' is unavailable." }).text, 'Le prix de la ligne «\u00a0base\u00a0» n’est pas disponible.');
+    assert.equal(translateMessage({ code: 'component-count', text: "'Panniers': 3 instance(s), expected 0 to 2." }).text, '«\u00a0Panniers\u00a0»\u00a0: 3\u00a0élément(s), attendu de 0 à 2.');
+    const own = { code: 'price-unavailable', text: 'Dimensions hors fabrication' }; // a text of the tariff ("unavailable")
+    assert.equal(translateMessage(own), own);
+    const rule = { code: 'sport_needs_led', text: 'Le pack Sport…' };
+    assert.equal(translateMessage(rule), rule);
+    setUiLang('en');
+    const m = { code: 'required', text: "'Trim' is required." };
+    assert.equal(translateMessage(m), m);
+  } finally { setUiLang('en'); }
 });

@@ -24,7 +24,8 @@ const UNIT = /^[A-Z0-9]{2,3}$/; // UN/ECE Recommendation 20, by shape
 const SCHEME = /^[A-Z0-9][A-Z0-9-]{0,63}$/; // scheme of an eco line (section 9.7)
 const TAX_CATEGORY = /^[a-z][a-z0-9-]{0,31}$/; // tax category of a line (section 9.8)
 const VISUAL_TYPE = /^[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)*$/; // type path of a visual (section 12.1)
-const VISUAL_LITERALS = ['type', 'supplier', 'model']; // members of `visual` that are literal texts
+const VISUAL_LITERALS = ['type', 'supplier', 'model', 'fidelity'];
+const VISUAL_FIDELITY = ['realistic', 'similar', 'example']; // what the author guarantees of the visual data (section 12.1) // members of `visual` that are literal texts
 const DISPLAY = /^[a-z][a-z0-9-]{0,31}$/; // display hint of a range (section 3)
 const KIND_RANK = { base: 0, option: 1, fee: 2, eco: 3 };
 const PRICE_KEYS = ['amount', 'rate', 'percent', 'grid', 'onRequest'];
@@ -41,7 +42,7 @@ const levelOf = (m) => (isObj(m) && Number.isInteger(m.level) ? m.level : 0);
 const propertyLevel = (pr) => Math.max(levelOf(pr.price), ...(Array.isArray(pr.values) ? pr.values : []).map((v) => levelOf(v?.price)), levelOf(pr.valuesFrom?.price));
 
 /** A date of the calendar in the form YYYY-MM-DD (ISO 8601). */
-function calendarDate(s) {
+export function calendarDate(s) {
   if (typeof s !== 'string' || !DATE.test(s)) return false;
   const [y, m, d] = s.split('-').map(Number);
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -186,10 +187,16 @@ class Validator {
     if (!Array.isArray(media)) return this.err(path, 'media is an array of { path, role?, label? }');
     media.forEach((m, i) => {
       const p = `${path}[${i}]`;
-      this.only(m, ['path', 'role', 'label'], p);
+      this.only(m, ['path', 'role', 'fallback', 'label'], p);
       if (!isObj(m) || typeof m.path !== 'string' || m.path === '') return this.err(p, 'a media entry needs a path');
       if (m.path.startsWith('/') || m.path.split('/').includes('..')) this.err(`${p}.path`, 'media path is relative to the package root');
-      if (m.role !== undefined && !['photo', 'icon', 'drawing', 'document'].includes(m.role)) this.err(`${p}.role`, "role is 'photo', 'icon', 'drawing' or 'document'");
+      if (m.role !== undefined && !['photo', 'icon', 'drawing', 'document', 'model'].includes(m.role)) this.err(`${p}.role`, "role is 'photo', 'icon', 'drawing', 'document' or 'model'");
+      // a 3D model (glTF) may name an image to use where the program cannot show it (section 2.4)
+      if (m.fallback !== undefined) {
+        if (typeof m.fallback !== 'string' || m.fallback === '') this.err(`${p}.fallback`, 'fallback is the path of an image');
+        else if (m.fallback.startsWith('/') || m.fallback.split('/').includes('..')) this.err(`${p}.fallback`, 'media path is relative to the package root');
+      }
+      if (m.role === 'model' && typeof m.path === 'string' && !/\.(glb|gltf)$/i.test(m.path)) this.warn(`${p}.path`, 'a medium of role model is a glTF file (.glb or .gltf)');
       if (m.label !== undefined) this.checkLabel(m.label, `${p}.label`);
     });
   }
@@ -220,6 +227,7 @@ class Validator {
       this.checkProduct(pid);
     }
     this.checkContainmentCycles(products);
+    this.checkBasket();
     // blocks used by no product cannot have their names checked
     const used = new Set();
     for (const pid of Object.keys(products)) {
@@ -283,7 +291,7 @@ class Validator {
       this.err('', 'a tariff document is a JSON object');
       return;
     }
-    this.only(doc, ['oqf', 'include', 'tariff', 'supplier', 'discountCodes', 'ranges', 'products', 'blocks', 'tables'], '');
+    this.only(doc, ['oqf', 'include', 'tariff', 'supplier', 'discountCodes', 'ranges', 'products', 'blocks', 'tables', 'basketLines', 'basketRules'], '');
     if (doc.oqf !== '0.1') this.err('oqf', "'oqf' must be \"0.1\"");
     const t = doc.tariff;
     if (!isObj(t)) this.err('tariff', "'tariff' is required");
@@ -455,7 +463,7 @@ class Validator {
       this.err(path, `a ${isProduct ? 'product' : 'block'} is an object`);
       return;
     }
-    this.only(src, isProduct ? ['label', 'description', 'profile', 'use', 'constants', 'measures', 'performances', 'certifications', 'discountCode', 'groups', 'properties', 'computed', 'components', 'rules', 'lines', 'orderCode', 'markets', 'visual'] : ['use', 'constants', 'measures', 'performances', 'certifications', 'discountCode', 'groups', 'properties', 'computed', 'components', 'rules', 'lines', 'visual'], path);
+    this.only(src, isProduct ? ['label', 'description', 'profile', 'use', 'constants', 'measures', 'performances', 'certifications', 'discountCode', 'groups', 'steps', 'properties', 'computed', 'components', 'rules', 'lines', 'orderCode', 'markets', 'visual'] : ['use', 'constants', 'measures', 'performances', 'certifications', 'discountCode', 'groups', 'steps', 'properties', 'computed', 'components', 'rules', 'lines', 'visual'], path);
     if (!isProduct) {
       for (const k of ['label', 'description', 'profile', 'orderCode']) if (src[k] !== undefined) this.err(`${path}.${k}`, `a block cannot have '${k}'`);
     } else {
@@ -484,7 +492,7 @@ class Validator {
         }
       }
     }
-    for (const key of ['groups', 'properties', 'computed', 'components', 'rules', 'lines']) {
+    for (const key of ['groups', 'steps', 'properties', 'computed', 'components', 'rules', 'lines']) {
       if (src[key] !== undefined && !Array.isArray(src[key])) this.err(`${path}.${key}`, `'${key}' must be an array`);
     }
     (Array.isArray(src.groups) ? src.groups : []).forEach((g, i) => {
@@ -494,6 +502,16 @@ class Validator {
       this.id(g.id, `${p}.id`, 'group id');
       if (g.label !== undefined) this.checkLabel(g.label, `${p}.label`);
       this.checkDescription(g.description, `${p}.description`);
+    });
+    // the entry path of the product (section 5.7): ordered steps, each naming groups
+    (Array.isArray(src.steps) ? src.steps : []).forEach((st, i) => {
+      const p = `${path}.steps[${i}]`;
+      if (!isObj(st)) return this.err(p, 'a step is { id, label?, description?, groups }');
+      this.only(st, ['id', 'label', 'description', 'groups'], p);
+      this.id(st.id, `${p}.id`, 'step id');
+      if (st.label !== undefined) this.checkLabel(st.label, `${p}.label`);
+      this.checkDescription(st.description, `${p}.description`);
+      if (!Array.isArray(st.groups) || !st.groups.every((g) => typeof g === 'string')) this.err(`${p}.groups`, "'groups' of a step is an array of group ids");
     });
     this.checkMeasuresSource(src.measures, `${path}.measures`);
     this.checkPerformancesSource(src.performances, `${path}.performances`);
@@ -607,6 +625,7 @@ class Validator {
         continue;
       }
       if (typeof e !== 'string' || e === '' || e.length > 128) this.err(`${path}.${k}`, `'${k}' of a visual is a non-empty text of at most 128 characters (not an expression)`);
+      else if (k === 'fidelity' && !VISUAL_FIDELITY.includes(e)) this.err(`${path}.${k}`, "'fidelity' of a visual is 'realistic', 'similar' or 'example'");
       else if (k === 'type' && !VISUAL_TYPE.test(e)) this.err(`${path}.${k}`, "a visual type is a path of lower-case tokens separated by '/', from general to specific, such as 'pergola/bioclimatic'");
     }
   }
@@ -665,7 +684,7 @@ class Validator {
 
   checkPropertySource(pr, p) {
     if (!isObj(pr)) return this.err(p, 'a property is an object');
-    const common = ['id', 'label', 'description', 'group', 'semantic', 'media', 'stage', 'visibleWhen', 'required', 'price', 'discountCode', 'lineVisibility', 'net', 'taxCategory', 'type', 'default'];
+    const common = ['id', 'label', 'description', 'group', 'semantic', 'media', 'stage', 'visibleWhen', 'required', 'price', 'discountCode', 'lineVisibility', 'net', 'taxCategory', 'type', 'default', 'prompt'];
     this.checkDescription(pr.description, `${p}.description`);
     this.taxCategoryOk(pr.taxCategory, `${p}.taxCategory`);
     if (pr.net !== undefined && typeof pr.net !== 'boolean') this.err(`${p}.net`, 'net is a boolean');
@@ -676,6 +695,7 @@ class Validator {
     this.checkMedia(pr.media, `${p}.media`);
     this.semanticOk(pr.semantic, `${p}.semantic`);
     if (pr.stage !== undefined && !['quote', 'order'].includes(pr.stage)) this.err(`${p}.stage`, "stage is 'quote' or 'order'");
+    if (pr.prompt !== undefined && !['recommended', 'optional'].includes(pr.prompt)) this.err(`${p}.prompt`, "prompt is 'recommended' or 'optional'");
     if (pr.lineVisibility !== undefined && !['customer', 'dealer'].includes(pr.lineVisibility)) this.err(`${p}.lineVisibility`, "lineVisibility is 'customer' or 'dealer'");
     if (pr.visibleWhen !== undefined) this.ex(pr.visibleWhen, `${p}.visibleWhen`);
     if (pr.required !== undefined) this.ex(pr.required, `${p}.required`);
@@ -792,7 +812,7 @@ class Validator {
 
   checkComponentSource(c, p) {
     if (!isObj(c)) return this.err(p, 'a component is an object');
-    this.only(c, ['id', 'label', 'description', 'semantic', 'accepts', 'min', 'max', 'presentWhen', 'visibleWhen', 'bind', 'positions', 'markets'], p);
+    this.only(c, ['id', 'label', 'description', 'semantic', 'accepts', 'min', 'max', 'presentWhen', 'visibleWhen', 'bind', 'positions', 'assembly', 'markets'], p);
     this.checkDescription(c.description, `${p}.description`);
     this.id(c.id, `${p}.id`, 'component id');
     if (c.positions !== undefined) {
@@ -803,6 +823,8 @@ class Validator {
       }
     }
     if (c.label !== undefined) this.checkLabel(c.label, `${p}.label`);
+    // `assembly` (section 6): how the instance reaches the customer; presentation only, it changes no calculation
+    if (c.assembly !== undefined && c.assembly !== 'integrated' && c.assembly !== 'supplied') this.err(`${p}.assembly`, "'assembly' is 'integrated' or 'supplied'");
     this.semanticOk(c.semantic, `${p}.semantic`);
     if (!Array.isArray(c.accepts) || c.accepts.length === 0 || !c.accepts.every((a) => typeof a === 'string')) this.err(`${p}.accepts`, "'accepts' is a non-empty array of product ids");
     else {
@@ -811,8 +833,13 @@ class Validator {
         if (!isObj(this.doc.products) || !Object.hasOwn(this.doc.products, a)) this.err(`${p}.accepts[${i}]`, `unknown product '${a}'`);
       });
     }
-    for (const k of ['min', 'max']) if (c[k] !== undefined && !(Number.isInteger(c[k]) && c[k] >= 0)) this.err(`${p}.${k}`, `${k} is an integer >= 0`);
-    if (Number.isInteger(c.min) && Number.isInteger(c.max) && c.min > c.max) this.err(`${p}.min`, 'min is greater than max');
+    if (c.min !== undefined && !(Number.isInteger(c.min) && c.min >= 0)) this.err(`${p}.min`, 'min is an integer >= 0');
+    // `max: null` is "no maximum" (section 6); an absent `max` is 1, so a `min` above 1 needs a `max` (or `null`)
+    if (c.max !== undefined && c.max !== null && !(Number.isInteger(c.max) && c.max >= 0)) this.err(`${p}.max`, 'max is an integer >= 0, or null for no maximum');
+    if (Number.isInteger(c.min) && c.max !== null) {
+      const max = c.max === undefined ? 1 : c.max;
+      if (Number.isInteger(max) && c.min > max) this.err(`${p}.min`, c.max === undefined ? 'min is greater than max: max is 1 when it is not written (write "max": null for no maximum)' : 'min is greater than max');
+    }
     if (c.presentWhen !== undefined) {
       this.ex(c.presentWhen, `${p}.presentWhen`);
       if (c.max !== undefined && c.max !== 1) this.err(`${p}.max`, "with 'presentWhen', max MUST be 1");
@@ -954,6 +981,17 @@ class Validator {
    */
   resolveStatic(segs, info, rowCols) {
     const head = segs[0];
+    if (info.basket) {
+      // the lines and the rules of a basket read `market` and the aggregates over `items` (section 9.9), nothing else
+      if (head === 'market') return segs.length === 1 ? null : "'market' has no members";
+      if (head === 'item') return "'item' is read only inside the expression of an aggregate over 'items' (section 9.9)";
+      if (head === 'items') return "'items' is not a value: read the items with count(items), present(items) or an aggregate such as sum_of(items, e) (section 9.9)";
+      return `unknown name '${head}' (a basket reads 'market' and the aggregates over 'items', section 9.9)`;
+    }
+    if (head === 'item') {
+      if (!info.allowItem) return "'item' is read only in the expression of an aggregate over 'items' (section 9.9)";
+      return segs.length === 2 && (segs[1] === 'product' || segs[1] === 'total') ? null : "'item' is followed by 'product' or 'total' (item.product, item.total)";
+    }
     if (head === 'parent') return segs.length === 1 ? "'parent' must be followed by a name" : null; // not checked (8.4)
     if (head === 'row') {
       if (!rowCols) return "'row' can only be used in valuesFrom";
@@ -1116,6 +1154,10 @@ class Validator {
       case 'count':
       case 'present': {
         const c = bare(args[0], 'component');
+        if (c !== null && info.basket) {
+          if (c !== 'items') this.err(path, `${name}(): '${c}' is not a component: a basket has 'items'`);
+          return;
+        }
         if (c !== null) {
           if (!info.comps.has(c) && !info.bases.has(c)) this.err(path, `${name}(): unknown component '${c}'`);
           else for (const id of info.comps.has(c) ? [c] : info.bases.get(c).ids) reads.countedComps.add(id);
@@ -1130,6 +1172,7 @@ class Validator {
       case 'all_of': {
         const c = bare(args[0], 'component');
         if (c === null || !args[1]) return;
+        if (info.basket) return this.checkBasketAggregate(name, c, args[1], path, reads);
         if (!info.comps.has(c) && !info.bases.has(c)) return this.err(path, `${name}(): unknown component '${c}'`);
         const ids = info.comps.has(c) ? [c] : info.bases.get(c).ids;
         const accepts = [...new Set(ids.flatMap((id) => (Array.isArray(info.comps.get(id)?.accepts) ? info.comps.get(id).accepts : [])))];
@@ -1149,6 +1192,83 @@ class Validator {
       default:
         args.forEach(walk);
     }
+  }
+
+  /**
+   * An aggregate over the items of a basket (section 9.9): `e` is read in the scope of each item, so each of its names resolves in at least one
+   * product of the tariff (`item.product` and `item.total` are allowed there). An order-stage property it reads is noted in `reads.basketOrder` (rule 6).
+   */
+  checkBasketAggregate(name, c, e, path, reads) {
+    if (c !== 'items') return this.err(path, `${name}(): '${c}' is not a component: a basket has 'items'`);
+    const infos = Object.keys(isObj(this.doc.products) ? this.doc.products : {}).map((pid) => this.info(pid)).filter(Boolean).map((ci) => ({ ...ci, allowItem: true }));
+    const failing = infos.map((ci) => {
+      const sink = [];
+      const r = this.checkAst(e, ci, path, null, sink);
+      for (const h of r.heads) if (ci.props.get(h)?.stage === 'order') (reads.basketOrder ??= []).push(h);
+      return new Set(sink);
+    });
+    if (infos.length) for (const ref of failing[0]) if (failing.every((f) => f.has(ref))) this.err(path, `${name}(): '${ref}' does not resolve in any product of the tariff`);
+  }
+
+  /**
+   * The lines and the rules of a basket, `basketLines` and `basketRules` (section 9.9): their shape, their names (`market` and the aggregates over
+   * `items`), the references of the price forms, the discount code (rule 8) and, for a customer line, no order-stage property (rule 6).
+   */
+  checkBasket() {
+    const doc = this.doc;
+    for (const key of ['basketLines', 'basketRules']) {
+      if (doc[key] !== undefined && !Array.isArray(doc[key])) this.err(key, `'${key}' must be an array`);
+    }
+    const lines = Array.isArray(doc.basketLines) ? doc.basketLines : [];
+    const rules = Array.isArray(doc.basketRules) ? doc.basketRules : [];
+    if (!lines.length && !rules.length) return;
+    const lineDefs = lines.filter(isObj);
+    const info = { pid: null, basket: true, def: { lines: lineDefs, discountCode: undefined }, props: new Map(), computed: new Map(), consts: new Map(), comps: new Map(), measures: new Map(), performances: new Map(), bases: new Map(), lineIds: new Set(lineDefs.map((l) => l.id)) };
+    const linePos = new Map(); // id -> [rank, idx, level]
+    lines.forEach((l, i) => {
+      if (isObj(l) && typeof l.id === 'string') linePos.set(l.id, [KIND_RANK.fee, i, levelOf(l.price)]);
+    });
+    const seen = new Set();
+    lines.forEach((l, i) => {
+      const p = `basketLines[${i}]`;
+      this.checkLineSource(l, p);
+      if (!isObj(l)) return;
+      if (l.kind !== undefined && l.kind !== 'fee') this.err(`${p}.kind`, "the kind of a basket line is 'fee' (or absent)");
+      for (const k of ['scheme', 'markets']) if (l[k] !== undefined) this.err(`${p}.${k}`, `a basket line has no '${k}' (section 9.9)`);
+      if (typeof l.id === 'string') {
+        if (seen.has(l.id)) this.err(`${p}.id`, `duplicate basket line id '${l.id}'`);
+        seen.add(l.id);
+      }
+      if (l.price === undefined) return;
+      if (isObj(l.price) && l.price.of === 'base') this.err(`${p}.price.of`, "a basket has no base lines: 'of' is 'previous', 'lower' or a list of basket line ids");
+      const sites = [this.site(l.when, `${p}.when`, info), ...this.priceSites(l.price, `${p}.price`, info, null, [KIND_RANK.fee, i], linePos, new Set(), 'fee', info.def)].filter(Boolean);
+      if ((l.visibility ?? 'customer') !== 'dealer') {
+        for (const x of sites) {
+          for (const h of x.reads.basketOrder ?? []) this.err(p, `customer-visible basket line reads order-stage property '${h}' (rule 6); make the line "visibility": "dealer"`);
+        }
+      }
+      this.lineCode(l.discountCode, undefined, undefined, info.def, p);
+    });
+    const ruleIds = new Set();
+    rules.forEach((r, i) => {
+      const p = `basketRules[${i}]`;
+      if (!isObj(r)) return this.err(p, 'a basket rule is { id, when, effect, message }');
+      this.only(r, ['id', 'when', 'effect', 'message', 'on', 'showOnQuote'], p);
+      this.id(r.id, `${p}.id`, 'rule id');
+      if (typeof r.id === 'string') {
+        if (ruleIds.has(r.id)) this.err(`${p}.id`, `duplicate basket rule id '${r.id}'`);
+        ruleIds.add(r.id);
+      }
+      if (r.when === undefined) this.err(`${p}.when`, "'when' is required");
+      else this.ex(r.when, `${p}.when`);
+      if (!['forbid', 'warn', 'info', 'request'].includes(r.effect)) this.err(`${p}.effect`, "effect is 'forbid', 'warn', 'info' or 'request'");
+      if (r.message === undefined) this.err(`${p}.message`, "'message' is required");
+      else this.checkLabel(r.message, `${p}.message`);
+      if (r.on !== undefined && !(typeof r.on === 'string' && info.lineIds.has(r.on))) this.err(`${p}.on`, `'on' of a basket rule names a basket line: '${r.on}' is not one`);
+      if (r.showOnQuote !== undefined && typeof r.showOnQuote !== 'boolean') this.err(`${p}.showOnQuote`, 'must be a boolean');
+      this.site(r.when, `${p}.when`, info);
+      this.placeholders(r.message, `${p}.message`, info, `${this.tariff.index().owners.get(r)}.message`);
+    });
   }
 
   /** Check one expression member of an effective definition; returns what it reads. */
@@ -1232,6 +1352,21 @@ class Validator {
     uniq(def.lines, 'line');
     uniq(def.rules, 'rule');
     uniq(def.groups, 'group');
+    uniq(def.steps, 'step');
+    // steps (section 5.7): every group listed exists, and a group is in one step at most
+    {
+      const known = new Set(def.groups.filter(isObj).map((g) => g.id));
+      const owner = new Map();
+      for (const st of def.steps.filter(isObj)) {
+        if (!Array.isArray(st.groups)) continue;
+        st.groups.forEach((g, i) => {
+          if (typeof g !== 'string') return;
+          if (!known.has(g)) this.err(`${P(st)}.groups[${i}]`, `step '${st.id}' lists unknown group '${g}'`);
+          else if (owner.has(g)) this.err(`${P(st)}.groups[${i}]`, `group '${g}' is in step '${owner.get(g)}' and in step '${st.id}': a group is in one step at most`);
+          else owner.set(g, st.id);
+        });
+      }
+    }
     // a line id differs from every property id: the line of a property carries the property id (sections 4.1, 9.1)
     const propIds = new Set(def.properties.filter(isObj).map((x) => x.id));
     for (const l of def.lines.filter(isObj)) {

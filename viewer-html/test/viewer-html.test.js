@@ -12,6 +12,7 @@ import { formatDecimal, formatMoney, decimalDiff, whatChanged, prettyUnit } from
 import { buildSearchIndex, searchProducts } from '../src/search.js';
 import { swatchOf, colourOf } from '../src/colour.js';
 import { openPackage } from '../src/engine.js';
+import { EN, FR } from '../src/i18n-dict.js';
 import { SPEC, folder, makeZip } from './helpers.js';
 
 const example = (name) => folder(join(SPEC, 'examples', name));
@@ -271,4 +272,21 @@ test('model: the "from" evaluation and a price delta work on the showcase packag
   const b = r.engine.evaluate(r.engine.tariff, { ...base, values: { colour: 'jet_black' } });
   assert.match(decimalDiff(a.unitTotal, b.unitTotal) ?? '', /^-?\d+(\.\d+)?$/);
   assert.equal(runAllCases(r.engine.tariff, r.pkg.cases).failed, 0);
+});
+
+// ---- assembly (spec section 6, 12.4): the instances are shown under their parent with the word of their assembly ----
+test('model: the form of a window carries the assembly of its shutter, and the words exist in both interface languages', async () => {
+  const p = await assemblePackage(example('window'));
+  const v = evaluateView(p.tariff, { product: 'pvc_2', values: { width: 1800, height: 1400 }, components: { shutter: [{ product: 'rs_box', values: { motor: 'radio' }, quantity: 2 }] } });
+  assert.equal(v.error, undefined);
+  const shutter = v.form.components.find((c) => c.id === 'shutter');
+  assert.equal(shutter.assembly, 'integrated');
+  assert.equal(shutter.instances[0].quantity, 2); // per unit of the parent
+  // the unit total of the window is its own lines plus the total of the shutter: one article
+  const own = v.result.lines.filter((l) => l.kind !== 'eco').reduce((s, l) => s + Number(l.amount), 0);
+  assert.equal(v.result.unitTotal, (own + Number(v.result.components[0].instances[0].total)).toFixed(2));
+  for (const a of ['integrated', 'supplied']) {
+    for (const key of [`sum.assembly.${a}`, `sum.assemblyTitle.${a}`]) assert.ok(EN[key] && FR[key], key);
+  }
+  assert.equal(FR['sum.assembly.integrated'], 'intégré');
 });

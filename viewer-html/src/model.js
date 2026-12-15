@@ -32,7 +32,7 @@ export function summarize(tariff) {
  * Evaluate an input and describe the form. Never throws for a bad input: the error text is returned.
  * @returns {{ result?: object, form?: object, products?: object[], ranges?: object[], language?: object, error?: string }}
  */
-export function evaluateView(tariff, input, { audience = 'technical', variant = 'default', evaluate: evalFn = evaluate } = {}) {
+export function evaluateView(tariff, input, { audience = 'technical', variant = 'default', evaluate: evalFn = evaluate, restrictions = null } = {}) {
   let result;
   try { result = evalFn(tariff, input); } catch (e) {
     if (e instanceof EvaluationError || e instanceof Error) return { error: e.message };
@@ -41,7 +41,8 @@ export function evaluateView(tariff, input, { audience = 'technical', variant = 
   const language = input.language ?? defaultLanguage(tariff);
   const L = labeller(tariff, language, audience);
   const describeFor = (item) => describe(item, variant, language, tariff);
-  const list = listForMarket(tariff, result.market ?? null);
+  // `restrictions`: { conditions, date } of the dealer conditions (section 13.3): the listing hides or greys out what they restrict
+  const list = listForMarket(tariff, result.market ?? null, restrictions ? { ...restrictions, language } : {});
   const filtered = applyMarket(listProducts(tariff, L), listRanges(tariff, L, describeFor), list);
   const cov = coverage(tariff, language);
   return {
@@ -83,16 +84,16 @@ export function nodeAt(root, path, create = false) {
 }
 
 /**
- * Dealer conditions from simple fields: one entry per discount code `{ discount (percent), coefficient }`.
+ * Dealer conditions from simple fields: one entry per discount code `{ discount (percent, or several in cascade "38.5 + 5"), coefficient }`.
  * Returns a conditions document, or null when nothing is set.
  */
 export function conditionsFrom(supplierId, rows) {
   const codes = {};
   for (const [code, r] of Object.entries(rows ?? {})) {
-    const d = String(r.discount ?? '').trim().replace(',', '.');
+    const d = String(r.discount ?? '').trim().replace(/,/g, '.').split(/[+;\s]+/).filter(Boolean); // "38.5 + 5": several discounts in cascade
     const c = String(r.coefficient ?? '').trim().replace(',', '.');
     const entry = {};
-    if (d !== '' && Number(d) !== 0) entry.discounts = [d];
+    if (d.length && d.some((x) => Number(x) !== 0)) entry.discounts = d;
     if (c !== '' && Number(c) !== 1) entry.coefficient = c;
     if (Object.keys(entry).length) codes[code] = entry;
   }
@@ -114,10 +115,10 @@ export function rangeIndex(doc) {
 }
 
 /** The catalogue as the market shows it: ranges (nested) and the products held by no range. */
-export function catalogueView(tariff, { language, market, variant = 'default', audience = 'technical' }) {
+export function catalogueView(tariff, { language, market, variant = 'default', audience = 'technical', restrictions = null }) {
   const L = labeller(tariff, language ?? defaultLanguage(tariff), audience);
   const describeFor = (item) => describe(item, variant, language ?? defaultLanguage(tariff), tariff);
-  const list = listForMarket(tariff, market ?? null);
+  const list = listForMarket(tariff, market ?? null, restrictions ? { ...restrictions, language: language ?? defaultLanguage(tariff) } : {});
   return applyMarket(listProducts(tariff, L), listRanges(tariff, L, describeFor), list);
 }
 

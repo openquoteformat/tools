@@ -247,6 +247,7 @@ function constantValue(x) {
  * @property {string} productId
  * @property {any} product raw product
  * @property {any[]} groups
+ * @property {any[]} steps entry path (section 5.7), blocks first, then the product
  * @property {any[]} properties
  * @property {any[]} computed
  * @property {any[]} components
@@ -279,6 +280,7 @@ export function effectiveDefinition(tariff, productId) {
     productId,
     product,
     groups: [],
+    steps: [],
     properties: [],
     computed: [],
     components: [],
@@ -304,7 +306,7 @@ export function effectiveDefinition(tariff, productId) {
       taken.add(b);
       apply(block, `blocks.${b}`, [...stack, b]);
     }
-    for (const key of ['groups', 'properties', 'computed', 'components', 'rules', 'lines']) {
+    for (const key of ['groups', 'steps', 'properties', 'computed', 'components', 'rules', 'lines']) {
       if (!Array.isArray(src[key])) continue;
       src[key].forEach((item, i) => {
         const where = `${path}.${key}[${i}]`;

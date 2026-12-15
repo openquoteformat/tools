@@ -3,7 +3,7 @@
 // A key is a stable path to a text, mirroring the structure of the tariff document with ids (never array indices):
 //   tariff.label                              discountCodes.<code>.label              ranges.<range>.label | .description
 //   products.<p>.label | description | orderCode        blocks.<b>.<members of a block>
-//   <p>.groups.<g>.label | description                    <p>.properties.<id>.label | description | price.unavailable
+//   <p>.steps.<s>.label | description   <p>.groups.<g>.label | description                    <p>.properties.<id>.label | description | price.unavailable
 //   <p>.properties.<id>.values.<value>.label | description | price.unavailable
 //   <p>.components.<id>.label | description               <p>.lines.<id>.label | description | price.unavailable
 //   <p>.markets.message | <range>.markets.message | <p>.lines.<id>.markets.message ... (the message of a market restriction)
@@ -11,6 +11,7 @@
 //   <p>.performances.<id>.label | description             <p>.certifications.<id>.label
 //   supplier.certifications.<id>.label                    ranges.<r>.certifications.<id>.label
 //   tables.<table>.rows.<row key>.<column>                (the label column of a `valuesFrom`)
+//   basketLines.<id>.label | description | price.unavailable          basketRules.<id>.message        (the lines and rules of a basket, section 9.9)
 // A segment that is not an identifier (a value id, a range id, a discount code, a row key) is escaped: `~` is `~0`, `.` is `~1`.
 // A suffix `.simple` or `.technical` names a wording of a label; a description has `.description` (the default variant) and
 // `.description.<variant>`.
@@ -31,6 +32,7 @@ const container = (root, isProduct) => {
   const c = `${root}\\.${ID}`;
   const inner = [
     ['label', `${c}\\.groups\\.${ID}\\.label`], ['description', `${c}\\.groups\\.${ID}\\.description`],
+    ['label', `${c}\\.steps\\.${ID}\\.label`], ['description', `${c}\\.steps\\.${ID}\\.description`],
     ['label', `${c}\\.properties\\.${ID}\\.label`], ['description', `${c}\\.properties\\.${ID}\\.description`], ['message', `${c}\\.properties\\.${ID}\\.price\\.unavailable`],
     ['message', `${c}\\.properties\\.${ID}\\.valuesFrom\\.price\\.unavailable`],
     ['label', `${c}\\.properties\\.${ID}\\.values\\.${SEG}\\.label`], ['description', `${c}\\.properties\\.${ID}\\.values\\.${SEG}\\.description`], ['message', `${c}\\.properties\\.${ID}\\.values\\.${SEG}\\.price\\.unavailable`],
@@ -50,6 +52,7 @@ const SHAPES = [
   ['label', `supplier\\.certifications\\.${ID}\\.label`],
   ['label', `ranges\\.${SEG}\\.label`], ['description', `ranges\\.${SEG}\\.description`], ['label', `ranges\\.${SEG}\\.certifications\\.${ID}\\.label`], ['message', `ranges\\.${SEG}\\.markets\\.message`],
   ['label', `tables\\.${ID}\\.rows\\.${SEG}\\.${ID}`],
+  ['label', `basketLines\\.${ID}\\.label`], ['description', `basketLines\\.${ID}\\.description`], ['message', `basketLines\\.${ID}\\.price\\.unavailable`], ['message', `basketRules\\.${ID}\\.message`],
   ...container('products', true),
   ...container('blocks', false),
 ].map(([kind, re]) => [kind, new RegExp(`^${re}${kind === 'description' ? VARIANT : WORDING}$`)]);
@@ -109,6 +112,9 @@ export function buildIndex(doc) {
     }
   };
   ranges(doc?.ranges);
+  // the lines and the rules of a basket (section 9.9)
+  for (const l of list(doc?.basketLines)) { const k = `basketLines.${l.id}`; own(l, k); slot(`${k}.label`, 'label', l.label, l); slot(`${k}.description`, 'description', l.description, l); unavailable(l.price, k, l); }
+  for (const r of list(doc?.basketRules)) { const k = `basketRules.${r.id}`; own(r, k); slot(`${k}.message`, 'message', r.message, r); }
 
   const rowTables = new Set(); // [table, column] pairs to read, from valuesFrom
   const walk = (c, base, isProduct) => {
@@ -120,6 +126,7 @@ export function buildIndex(doc) {
       marketMsg(c, base);
     }
     for (const g of list(c.groups)) { const k = `${base}.groups.${g.id}`; own(g, k); slot(`${k}.label`, 'label', g.label, g); slot(`${k}.description`, 'description', g.description, g); }
+    for (const g of list(c.steps)) { const k = `${base}.steps.${g.id}`; own(g, k); slot(`${k}.label`, 'label', g.label, g); slot(`${k}.description`, 'description', g.description, g); }
     for (const p of list(c.properties)) {
       const k = `${base}.properties.${p.id}`;
       own(p, k);

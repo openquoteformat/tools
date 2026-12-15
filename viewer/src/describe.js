@@ -85,6 +85,7 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
       required: p.required === true,
       media: firstImage(p.media), description: desc(p),
       visible: s.visible !== false, value: s.value ?? null, origin: s.origin ?? 'none', allowed: s.allowed ?? null,
+      restrictions: s.restrictions ?? null, // restrictions of the dealer conditions on the property and its values (section 13.3)
     };
     if (p.type === 'choice') {
       const raw = Array.isArray(p.values) ? p.values : [];
@@ -95,7 +96,7 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
 
   const components = def.components.map((c) => {
     const userPlaced = c.presentWhen === undefined; // otherwise the tariff decides (section 6)
-    const max = c.max ?? 1;
+    const max = c.max === null ? null : (c.max ?? 1); // null: no maximum (Part 1 section 6)
     const entry = itemResult.components.find((x) => x.id === c.id);
     const list = inputNode?.components?.[c.id];
     const entries = Array.isArray(list) ? list : [];
@@ -103,9 +104,10 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
     // instance j of the result is the j-th such entry. With `presentWhen`, it is the first entry.
     const eligible = [];
     entries.forEach((e, i) => { if (c.accepts.includes(e?.product ?? c.accepts[0])) eligible.push(i); });
-    const inputIndexes = userPlaced ? eligible.slice(0, max) : [0];
+    const inputIndexes = userPlaced ? eligible.slice(0, max ?? undefined) : [0];
     return {
       id: c.id, label: L(c.label, c.id), description: desc(c), of: c.of ?? null, position: c.position ?? null,
+      assembly: c.assembly ?? null, // 'integrated' | 'supplied' | null (section 6): how the instances reach the customer; presentation only
       accepts: c.accepts.map((id) => ({ id, label: L(tariff.document.products?.[id]?.label, id) })),
       min: c.min ?? 0, max, userPlaced,
       instances: (entry?.instances ?? []).map((inst, j) => {
@@ -146,11 +148,13 @@ export function applyMarket(products, ranges, list) {
   const walk = (rs) => { for (const r of rs) { for (const p of r.products ?? []) flat.set(p.id, p); walk(r.ranges ?? []); } };
   walk(list.ranges);
   for (const p of list.products) flat.set(p.id, p);
-  const mark = (p) => (flat.has(p.id) ? { ...p, available: flat.get(p.id).available, ...(flat.get(p.id).mode ? { mode: flat.get(p.id).mode } : {}) } : null);
+  // `mode`: block when not available, else the mode of the market or of the restriction; `restriction`: of the dealer conditions (section 13.3)
+  const extra = (e) => { const mode = e.available === false ? 'block' : e.mode ?? e.restriction?.mode; return { ...(mode ? { mode } : {}), ...(e.restriction ? { restriction: e.restriction } : {}) }; };
+  const mark = (p) => (flat.has(p.id) ? { ...p, available: flat.get(p.id).available, ...extra(flat.get(p.id)) } : null);
   const rec = (rs, ls) => rs.flatMap((r) => {
     const l = ls.find((x) => x.id === r.id);
     if (!l) return [];
-    return [{ ...r, available: l.available, ...(l.mode ? { mode: l.mode } : {}), products: r.products.map(mark).filter(Boolean), ranges: rec(r.ranges, l.ranges ?? []) }];
+    return [{ ...r, available: l.available, ...extra(l), products: r.products.map(mark).filter(Boolean), ranges: rec(r.ranges, l.ranges ?? []) }];
   });
   return { products: products.map(mark).filter(Boolean), ranges: rec(ranges, list.ranges) };
 }

@@ -213,3 +213,59 @@ test('result: every component is listed, instances are complete results without 
   assert.equal('tariff' in k, false);
   assert.deepEqual(Object.keys(k).slice(0, 4), ['product', 'stage', 'quantity', 'status']);
 });
+
+test('6 max: null is "no maximum"; min above the default max is refused (Part 1 section 6, section 15 rule 11)', () => {
+  const k = (n) => Array.from({ length: n }, () => ({ product: 'k', values: { w: 100 } }));
+  // no maximum: min 2, five instances, all kept and priced, no message
+  const t = tariff({ parent: comp({ min: 2, max: null }) });
+  const five = run(t, { components: { c: k(5) } });
+  assert.equal(five.components[0].instances.length, 5);
+  assert.deepEqual(five.messages, []);
+  assert.equal(five.unitTotal, '1010.00'); // 10 + 5 x 200
+  // one instance is too few; the text says "at least", not "2 to 1" or "2 to null"
+  const one = run(t, { components: { c: k(1) } });
+  assert.deepEqual(one.messages.map((m) => [m.code, m.on]), [['component-count', 'c']]);
+  assert.match(one.messages[0].text, /expected at least 2\./);
+  // count() reads the instances without a cap
+  const t2 = tariff({ parent: { ...comp({ max: null }), computed: [{ id: 'n', expr: 'count(c)' }], lines: [{ id: 'base', kind: 'base', price: 'n' }] } });
+  assert.equal(run(t2, { components: { c: k(7) } }).lines[0].amount, '7.00');
+  // an absent max is still 1: the second instance is beyond it
+  const t3 = tariff({ parent: comp({}) });
+  const two = run(t3, { components: { c: k(2) } });
+  assert.equal(two.components[0].instances.length, 1);
+  assert.deepEqual(two.messages.map((m) => m.code), ['component-count']);
+  assert.match(two.messages[0].text, /expected 0 to 1\./);
+  // validation: min above the default max, with a message that says why
+  const bad = validateTariff(tariff({ parent: comp({ min: 2 }) }));
+  assert.match(fmt(bad.errors), /components\[0\]\.min: min is greater than max: max is 1 when it is not written/);
+  assert.deepEqual(validateTariff(tariff({ parent: comp({ min: 1 }) })).errors, []); // min 1 = default max 1
+  assert.match(fmt(validateTariff(tariff({ parent: comp({ min: 3, max: 2 }) })).errors), /min is greater than max$/m);
+  assert.match(fmt(validateTariff(tariff({ parent: comp({ max: -1 }) })).errors), /max is an integer >= 0, or null/);
+  assert.match(fmt(validateTariff(tariff({ parent: comp({ max: 'many' }) })).errors), /max is an integer >= 0, or null/);
+  // max: null with presentWhen is refused (a presentWhen component has one instance at most)
+  assert.match(fmt(validateTariff(tariff({ parent: comp({ presentWhen: 'true', max: null }) })).errors), /max MUST be 1/);
+});
+
+test('6 assembly: carried by the entry of the component in the result, changes no calculation, only integrated or supplied', () => {
+  const plain = tariff({ parent: comp({ max: 2 }) });
+  const withAsm = (a, extra = {}) => tariff({ parent: comp({ max: 2, assembly: a, ...extra }) });
+  const input = { components: { c: [{ product: 'k', values: { w: 200 }, quantity: 2 }, { product: 'k', values: { w: 100 } }] } };
+  const base = run(plain, input);
+  assert.equal(base.components[0].assembly, undefined); // not stated: no member
+  for (const a of ['integrated', 'supplied']) {
+    const r = run(withAsm(a), input);
+    assert.equal(r.components[0].assembly, a);
+    // nothing else differs: same amounts, same lines, same messages, same instances
+    const strip = (x) => ({ ...x, components: x.components.map(({ assembly, ...c }) => c) });
+    assert.deepEqual(strip(r), strip(base));
+    assert.equal(r.unitTotal, '1010.00'); // 10 + 2 x 400 + 200: the instances are in the total of the item
+  }
+  // with no instance the entry still carries it; with positions each expanded component has it
+  assert.equal(run(withAsm('integrated'), {}).components[0].assembly, 'integrated');
+  const pos = run(withAsm('supplied', { positions: ['l', 'r'] }), {});
+  assert.deepEqual(pos.components.map((c) => [c.id, c.assembly]), [['c_l', 'supplied'], ['c_r', 'supplied']]);
+  // any other value is refused
+  const bad = validateTariff(withAsm('glued'));
+  assert.match(fmt(bad.errors), /components\[0\]\.assembly.*'integrated' or 'supplied'/);
+  assert.match(fmt(validateTariff(withAsm(true)).errors), /assembly/);
+});

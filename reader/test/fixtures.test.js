@@ -91,10 +91,19 @@ test('cli: every rule of section 15 refuses its invalid fixture and names the pl
     'rule-11-duplicate-range-id.json': /ranges\[1\]\.ranges\[0\]\.id.*duplicate range id 'r'/,
     'rule-11-presentwhen-with-max-2.json': /components\[0\]\.max.*max MUST be 1/,
     'rule-11-presentwhen-with-min.json': /components\[0\]\.min.*min MUST be 0 or absent/,
+    'rule-11-component-assembly-value.json': /components\[0\]\.assembly.*'integrated' or 'supplied'/,
     'rule-11-component-min-above-max.json': /components\[0\]\.min.*min is greater than max/,
+    'rule-11-component-min-without-max.json': /components\[0\]\.min.*max is 1 when it is not written/,
+    'rule-11-presentwhen-with-max-null.json': /components\[0\]\.max.*max MUST be 1/,
     'rule-11-combination-tuple-length.json': /forbidden\[0\].*a tuple has 2 scalars/,
     'rule-11-combination-tuple-type.json': /forbidden\[0\]\[0\].*number property/,
     'rule-11-rounding-step-zero.json': /rounding\.step.*greater than zero/,
+    'rule-1-duplicate-step-id.json': /steps\[1\]\.id.*step id 's' is defined twice/,
+    'rule-2-step-unknown-group.json': /steps\[0\]\.groups\[0\].*unknown group 'nope'/,
+    'rule-11-group-in-two-steps.json': /steps\[1\]\.groups\[0\].*one step at most/,
+    'rule-11-prompt-value.json': /properties\[0\]\.prompt.*'recommended' or 'optional'/,
+    'rule-11-visual-fidelity.json': /visual\.fidelity.*'realistic', 'similar' or 'example'/,
+    'rule-11-media-fallback-path.json': /media\[0\]\.fallback.*relative/,
     'rule-11-data-key-code.json': /data\.code.*not allowed as a data key/,
     'rule-11-impossible-date.json': /tariff\.validFrom.*date of the calendar/,
     'rule-11-valid-from-after-valid-to.json': /validFrom \(2027-03-01\) is after validTo/,
@@ -144,6 +153,21 @@ test('cli: every rule of section 15 refuses its invalid fixture and names the pl
     'rule-11-translation-key-with-index': /properties\[0\]\.label.*is not a translation key/,
     'rule-11-translation-icu-syntax': /fr-BE\.json\.messages\.products\.p\.rules\.r\.message.*message syntax/,
     'rule-11-translation-language-code': /tariff\.translations\.fr_BE.*use a hyphen, not an underscore/,
+    // the lines and the rules of a basket (Part 1 section 9.9)
+    'rule-3-basket-unknown-name.json': /basketLines\[0\]\.when.*unknown name 'width'/,
+    'rule-3-basket-aggregate-unknown-name.json': /sum_of\(\): 'nothing' does not resolve in any product of the tariff/,
+    'rule-3-basket-aggregate-on-other-component.json': /'parts' is not a component: a basket has 'items'/,
+    'rule-3-item-read-outside-aggregate.json': /lines\[1\]\.price.*'item' is read only in the expression of an aggregate/,
+    'rule-3-basket-item-member.json': /'item\.colour' does not resolve/,
+    'rule-3-basket-reads-quantity.json': /basketLines\[0\]\.price.*unknown name 'quantity'/,
+    'rule-6-basket-customer-line-reads-order-property.json': /basketLines\[0\].*order-stage property 'note'/,
+    'rule-8-basket-line-without-discount-code.json': /basketLines\[0\].*no discount code/,
+    'rule-2-basket-percent-of-unknown-line.json': /basketLines\[1\]\.price\.of\[0\].*unknown line 'nothing'/,
+    'rule-2-basket-percent-of-base.json': /a basket has no base lines/,
+    'rule-11-basket-line-kind-base.json': /basketLines\[0\]\.kind.*'fee'/,
+    'rule-11-basket-duplicate-line-id.json': /basketLines\[1\]\.id.*duplicate basket line id 'fee'/,
+    'rule-11-basket-rule-on-unknown-line.json': /basketRules\[0\]\.on.*names a basket line/,
+    'rule-1-reserved-word-item.json': /property id 'item' is a reserved word/,
     'rule-2-percent-of-eco-line.json': /of\[0\].*eco line.*never part of a percent base/,
   };
   const names = readdirSync(INVALID).sort();
@@ -198,7 +222,7 @@ test('cli: a tampered package is refused with the file named', () => {
 
 // The official examples of the specification are used when present (they are written by the spec author).
 const OFFICIAL = join(here, '..', '..', '..', 'spec', 'examples');
-for (const name of ['roller-shutter', 'pergola', 'window', 'entrance-door', 'bicycle', 'kitchen-cabinet', 'bathroom-vanity', 'office-bench', 'fitted-wardrobe', 'car']) {
+for (const name of ['roller-shutter', 'pergola', 'window', 'entrance-door', 'bicycle', 'kitchen-cabinet', 'bathroom-vanity', 'office-bench', 'fitted-wardrobe', 'car', 'supplier-agreements']) {
   const dir = join(OFFICIAL, name);
   test(`official example ${name}: valid and every case passes`, { skip: !existsSync(dir) && 'examples directory not present' }, () => {
     const t = loadTariff(join(dir, 'tariff.json'));

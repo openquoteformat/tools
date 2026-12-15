@@ -26,6 +26,8 @@ const SMALL = [
   ['office-bench', 'Office bench', 'Two to six face-to-face desks on one frame, with acoustic screens and pedestals.'],
   ['fitted-wardrobe', 'Fitted wardrobe', 'A made-to-measure wardrobe split into bays, each a product, behind sliding or hinged doors.'],
   ['bicycle', 'City bike', 'Another trade, three levels deep: bike, wheels, tyres, and panniers.'],
+  ['supplier-agreements', 'Supplier agreements', 'Promotions, a negotiated net price, a franco and a code to type, granted by the supplier on the purchase price: load the agreements, type AUTOMNE26, move the order date.'],
+  ['dealer-conditions', 'Dealer conditions in layers', 'Supplier, software and dealer conditions added up: discounts in cascade, restrictions that hide, grey out or warn, by country and by date, and the purchase after each layer.'],
   ['car', 'Sedan with trims and packs', 'A trim to choose first (essential, medium, premium); option packs include, reprice or remove options.'],
 ];
 function readDir(dir, base = dir) {
@@ -59,6 +61,7 @@ if (existsSync(join(spec, 'showcase'))) {
 for (const [id, title, blurb] of SMALL) {
   const files = readDir(join(spec, id));
   delete files['order.json']; // not part of the tariff
+  delete files['scenarios.json']; // the reader's scenarios of supplier-agreements: they are not shown here
   minify(files);
   examples.push({ id, group: 'small', title, blurb, files });
 }

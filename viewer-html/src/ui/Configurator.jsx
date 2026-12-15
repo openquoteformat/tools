@@ -37,14 +37,20 @@ function DeltaBadge({ path, propId, valueId }) {
   return <span className={`delta-badge ${neg ? 'delta-badge--down' : ''}`} title={t('cfg.deltaTitle', { d: formatDecimal(d, lang), cur: summary.currency ?? '' })}>{neg ? '' : '+'}{formatDecimal(d, lang)}</span>;
 }
 
-function Tile({ v, prop, path, selected, disabled, onPick, interior }) {
+/** Why a value is greyed out or flagged by the dealer conditions (section 13.3), and which layer decided it. */
+function RestrictionNote({ r }) {
+  return <small className={`restrnote restrnote--${r.mode}`}><span className={`layerchip layerchip--${r.by}`}>{t(`layer.${r.by}`)}</span>{r.mode === 'block' ? t('restr.valueBlocked') : t('restr.valueWarned')}{r.text ? ` — ${r.text}` : ''}</small>;
+}
+
+function Tile({ v, prop, path, selected, disabled, onPick, interior, restriction }) {
   const { mediaSrc } = useApp();
   const vis = valueVisual(v, prop, mediaSrc, interior);
   const has = vis.src || vis.svg || vis.swatch;
   return (
-    <button type="button" role="radio" aria-checked={selected} className={`opt-card${has ? '' : ' opt-card--flat'}${vis.swatch ? ' opt-card--swatch' : ''}`} aria-pressed={selected} disabled={disabled} onClick={onPick} title={disabled ? t('cfg.unavailable') : v.description ?? undefined}>
+    <button type="button" role="radio" aria-checked={selected} className={`opt-card${has ? '' : ' opt-card--flat'}${vis.swatch ? ' opt-card--swatch' : ''}`} aria-pressed={selected} disabled={disabled} onClick={onPick} title={restriction?.text ?? (disabled ? t('cfg.unavailable') : v.description ?? undefined)} data-restricted={restriction?.mode}>
       {has && <Thumb {...vis} label={v.label} className={vis.swatch ? 'thumb--swatch' : 'thumb--tile'} />}
       <span className="cap"><i className="radio" /><span className="txt">{v.label}</span></span>
+      {restriction && <RestrictionNote r={restriction} />}
       {!selected && !disabled && <DeltaBadge path={path} propId={prop.id} valueId={v.id} />}
     </button>
   );
@@ -79,7 +85,7 @@ function Picker({ prop, c, path, onPick, interior }) {
             <li key={o.id}>
               <button role="option" aria-selected={o.selected} disabled={o.disabled} className={`pick${o.selected ? ' is-selected' : ''}`} onClick={() => pick(o.id)}>
                 {(vis.src || vis.svg || vis.swatch) ? <Thumb {...vis} label={o.label} className="thumb--mini" /> : <span className="thumb thumb--mini thumb--none" />}
-                <span className="pick__text"><span>{o.label}</span><small className="mono">{o.id}</small>{o.disabled && <small className="pick__why">{t('cfg.unavailable')}</small>}</span>
+                <span className="pick__text"><span>{o.label}</span><small className="mono">{o.id}</small>{o.restriction ? <RestrictionNote r={o.restriction} /> : o.disabled && <small className="pick__why">{t('cfg.unavailable')}</small>}</span>
                 {o.selected && <Icon name="check" />}
               </button>
             </li>
@@ -150,7 +156,7 @@ const Control = memo(function Control({ prop, c, path, onSet, onReset, interior 
   if (c.kind === 'select') return <Picker prop={prop} c={c} path={path} onPick={onSet} interior={interior} />;
   return (
     <div className="select-grid" role="radiogroup" aria-label={prop.label}>
-      {c.options.map((o) => <Tile key={o.id} v={prop.values.find((v) => v.id === o.id)} prop={prop} path={path} selected={o.selected} disabled={o.disabled} onPick={() => onSet(o.id)} interior={interior} />)}
+      {c.options.map((o) => <Tile key={o.id} v={prop.values.find((v) => v.id === o.id)} prop={prop} path={path} selected={o.selected} disabled={o.disabled} restriction={o.restriction} onPick={() => onSet(o.id)} interior={interior} />)}
     </div>
   );
 });
@@ -201,6 +207,7 @@ function Field({ node, prop, path, actions, changed, interior }) {
           {(prop.type === 'number' && (prop.min !== null || prop.max !== null)) && <span className="hint">{t('cfg.range', { min: prop.min ?? '…', max: prop.max ?? '…' })}{prop.unit ? ` ${prettyUnit(prop.unit)}` : ''}{prop.step ? t('cfg.step', { n: prop.step }) : ''}</span>}
         </>
       )}
+      {c.restriction && <div className={`msg ${c.restriction.mode === 'block' ? 'msg--error' : 'msg--warn'} msg--restricted`}><Icon name="warn" size={15} /><span>{c.restriction.mode === 'block' ? t('restr.propBlocked') : t('restr.propWarned')}{c.restriction.text ? ` — ${c.restriction.text}` : ''}</span><span className={`layerchip layerchip--${c.restriction.by}`}>{t(`layer.${c.restriction.by}`)}</span></div>}
       {rejected && <div className="msg msg--error" role="alert"><Icon name="warn" size={15} /><span>{t('cfg.rejected', { v: JSON.stringify(rejected.value) })}</span></div>}
       {msgs.map((m, i) => <Message key={i} m={m} />)}
     </div>
@@ -284,7 +291,8 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
       <header className="subproduct__head">
         <Icon name="cube" size={18} />
         <h3>{c.label}</h3>
-        {c.userPlaced ? <span className="chip">{t('cfg.count', { n: c.instances.length, max: c.max })}</span> : <span className="chip">{c.instances.length ? t('cfg.addedByRule') : t('cfg.notPresent')}</span>}
+        {c.assembly && <span className="chip" title={t(`sum.assemblyTitle.${c.assembly}`)}>{t(`sum.assembly.${c.assembly}`)}</span>}
+        {c.userPlaced ? <span className="chip">{t('cfg.count', { n: c.instances.length, max: c.max ?? '∞' })}</span> : <span className="chip">{c.instances.length ? t('cfg.addedByRule') : t('cfg.notPresent')}</span>}
       </header>
       {c.description && <p className="field-row__desc">{c.description}</p>}
       {c.instances.map((inst) => {
@@ -300,7 +308,7 @@ function ComponentBox({ c, path, actions, changedProps, showHidden, depth }) {
           </details>
         );
       })}
-      {c.userPlaced && c.instances.length < c.max && (
+      {c.userPlaced && (c.max === null || c.instances.length < c.max) && (
         <div className="subproduct__add">
           {c.accepts.length > 1 && <select className="field" value={pick} onChange={(e) => setPick(e.target.value)} aria-label={t('cfg.productToAdd', { label: c.label })}>{c.accepts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>}
           <button type="button" className="btn btn--ghost" onClick={() => actions.add(path, c.id, pick ?? c.accepts[0].id)}><Icon name="plus" size={16} />{t('cfg.add', { label: c.accepts.length === 1 ? c.accepts[0].label : c.label })}</button>

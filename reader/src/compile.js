@@ -303,12 +303,12 @@ export class CompiledTariff {
   /**
    * Evaluate a configuration: the same result as `evaluate(tariff, input, options)`.
    * @param {object} input section 11.1
-   * @param {{ catalogues?: object[] }} [options]
+   * @param {{ catalogues?: object[], conditions?: object|object[], date?: string }} [options]
    * @throws {EvaluationError}
    */
   evaluate(input, options = {}) {
     assertEvaluable(this.tariff, input);
-    return evaluateIn(this.withLayers(options.catalogues), input, this.engine);
+    return evaluateIn(this.withLayers(options.catalogues), input, this.engine, options); // `conditions` and `date`: the restrictions of section 13.3
   }
 
   /**

@@ -421,3 +421,55 @@ table.cond{width:100%;border-collapse:collapse} table.cond td,table.cond th{padd
 @media (max-width:640px){.select-grid:has(.opt-card--flat){grid-template-columns:1fr}}
 .btn--cta,.btn--cta .icon{color:var(--accent-ink)}
 .hero__svg{padding:12% 14% 24%}
+
+/* supplier agreements (section 13.1) */
+.panel--agreements summary{display:flex;align-items:center;gap:6px;font-weight:650;cursor:pointer;min-height:30px} .panel--agreements summary small{margin-left:auto;color:var(--muted);font-weight:400} .panel--agreements .hint{margin:var(--s2) 0}
+.agrlist{list-style:none;margin:var(--s2) 0;padding:0;display:grid;gap:var(--s2)}
+.agr{padding:var(--s2) var(--s3);border:1px solid var(--rule);border-radius:var(--r-sm);background:var(--panel)}
+.agr__head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;cursor:pointer} .agr__name{font-weight:650} .agr__x{margin-left:auto;min-height:28px;padding:0 6px}
+.agr__sub{display:block;margin:2px 0 0 24px;color:var(--muted);font-size:var(--t-xs)}
+.agr__status{font-size:var(--t-xs);padding:1px 8px;border-radius:var(--r-pill);background:var(--paper);color:var(--muted)} .agr__status--active{background:var(--ok-soft,var(--info-soft));color:var(--ok,var(--ink))}
+.agr__advs{list-style:none;margin:var(--s2) 0 0 24px;padding:0;display:grid;gap:3px}
+.agradv{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:var(--t-sm)} .agradv small{color:var(--muted)} .agradv--applied span{font-weight:600} .agradv--inactive span,.agradv--refused span{color:var(--muted)}
+.agr__load{margin:var(--s2) 0;cursor:pointer}
+.agr__row{display:grid;gap:var(--s2);margin:var(--s2) 0} .agr__row--2{grid-template-columns:1fr 1fr} .agr__codebox{display:flex;gap:var(--s2)} .agr__codebox .field{flex:1;min-width:0;width:auto}
+.agr__chipx{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer} .agr__chipx:hover{background:var(--paper);color:var(--ink)}
+.agr__choices{display:grid;gap:4px;margin:var(--s2) 0} .agr__choices .mini--check{font-size:var(--t-sm);color:var(--ink)}
+.agr__date{margin:var(--s3) 0 0;padding:var(--s2) var(--s3);border:1px solid var(--rule);border-radius:var(--r-sm)} .agr__date legend{padding:0 6px;font-weight:650;font-size:var(--t-sm)}
+.agr__view{display:grid;gap:var(--s1);margin-top:var(--s3)}
+.benefitrow td{padding:0 4px 6px !important;border:0}
+.benefits{list-style:none;margin:0;padding:0;display:grid;gap:2px} .benefit{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;font-size:var(--t-xs);color:var(--muted)} .benefit .icon{align-self:center} .benefit b{color:var(--ink);font-weight:600} .benefit--refused b{text-decoration:line-through;font-weight:400;color:var(--muted)} .benefit--applied .icon{color:var(--accent)}
+
+/* ---- dealer conditions in layers and their restrictions (Part 1 sections 13.3, 13.4) ---- */
+/* who decided: the supplier in the accent colour, the software in grey, the dealer in green */
+.layerchip{display:inline-flex;align-items:center;font-size:var(--t-xs);font-weight:600;line-height:1.5;padding:0 7px;border-radius:var(--r-pill);white-space:nowrap;margin-inline:4px}
+.layerchip--supplier{background:var(--accent-soft);color:var(--accent)}
+.layerchip--program{background:var(--paper);color:var(--muted);border:1px solid var(--rule-soft)}
+.layerchip--dealer{background:var(--ok-soft);color:var(--ok)}
+.layer{border-inline-start:3px solid var(--rule-soft);padding-inline-start:8px}
+.layer--supplier{border-inline-start-color:var(--accent)} .layer--program{border-inline-start-color:var(--muted)} .layer--dealer{border-inline-start-color:var(--ok)}
+.agr__status--inactive{background:var(--err-soft);color:var(--err)}
+.restrlist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.restr{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:var(--r-sm,6px);background:var(--paper)}
+.restr__mode{font-size:var(--t-xs);font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:1px 7px;border-radius:var(--r-pill)}
+.restr__mode--hide{background:var(--paper);color:var(--muted);border:1px dashed var(--muted)}
+.restr__mode--block{background:var(--err-soft);color:var(--err)}
+.restr__mode--warn{background:var(--warn-soft);color:var(--warn)}
+.restr__what{font-weight:600}
+.restr__text{flex-basis:100%;color:var(--muted)}
+.restrnote{display:block;font-size:var(--t-xs);line-height:1.35;margin-top:3px}
+.restrnote--block{color:var(--err)} .restrnote--warn{color:var(--warn)}
+.restrnote .layerchip{margin-inline:0 4px}
+.opt-card[data-restricted=block]{opacity:.62}
+.opt-card[data-restricted=warn]{box-shadow:inset 0 0 0 1px var(--warn)}
+.msg--restricted .layerchip{margin-inline-start:auto}
+.pcard__why{display:block;font-size:var(--t-xs);color:var(--warn);margin-top:4px}
+.layerrow td{padding:0 4px 6px !important;border:0}
+.layertrace{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--t-xs);color:var(--muted)}
+.layertrace__step{display:inline-flex;align-items:center;gap:6px}
+.layertrace__step b{color:var(--ink)}
+.layertrace__step + .layertrace__step::before{content:"→";color:var(--muted);margin-inline-end:4px}
+.titleblock__cell--layer .cell-label{color:var(--muted)}
+.agradv__period{color:var(--muted)}
+.opt-card--flat[data-restricted]{flex-wrap:wrap;align-content:center}
+.opt-card .restrnote{flex-basis:100%;padding:0 2px}

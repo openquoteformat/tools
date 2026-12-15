@@ -4,6 +4,7 @@
 
 import { countryProblem } from './i18n.js';
 import { COUNTRIES } from './countries.js';
+import { prepareRestrictions } from './restrictions.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
@@ -204,25 +205,35 @@ export function productEffect(tariff, pid, market) {
 /**
  * The products and ranges of a tariff as they appear in a market: each entry with `available` (false when blocked) and, for a restricted
  * one, its `mode` (`block` or `warn`); what the mode `hide` removes is not listed. Without a market nothing is restricted.
+ * With `options.conditions`, the restrictions of the dealer conditions (section 13.3) apply too: a product or a range they hide is not
+ * listed, one they block is listed with `available: false`, and the entry carries `restriction` (its id, mode, `by`, `reason`, `text`).
  * @param {object} tariff
  * @param {string|null} market
+ * @param {{ conditions?: object|object[], date?: string, language?: string }} [options]
  */
-export function listForMarket(tariff, market) {
+export function listForMarket(tariff, market, options = {}) {
   const doc = tariff.document;
-  const prodEntry = (pid) => {
-    const e = productEffect(tariff, pid, market);
-    if (e && e.mode === 'hide') return null;
-    return { id: pid, available: !e || e.mode === 'warn', ...(e ? { mode: e.mode } : {}) };
+  const R = prepareRestrictions(tariff, options.conditions, { date: options.date, market: market ?? null, language: options.language });
+  /** the entry members of a market effect `e` and a restriction `r` together: the strictest decides; null when hidden */
+  const status = (e, r) => {
+    if ((e && e.mode === 'hide') || (r && r.mode === 'hide')) return null;
+    const blocked = (e && e.mode === 'block') || (r && r.mode === 'block');
+    return { available: !blocked, ...(e ? { mode: e.mode } : {}), ...(r ? { restriction: r } : {}) };
   };
-  const walk = (rs, chain) => (Array.isArray(rs) ? rs : []).flatMap((r) => {
+  const prodEntry = (pid) => {
+    const st = status(productEffect(tariff, pid, market), R ? R.product(pid) : null);
+    return st && { id: pid, ...st };
+  };
+  const walk = (rs, chain, ids) => (Array.isArray(rs) ? rs : []).flatMap((r) => {
     if (!isObj(r)) return [];
     const c = extend(chain, r, doc);
-    const e = effect(c, market);
-    if (e && e.mode === 'hide') return [];
+    const path = [...ids, r.id]; // this range and those above it: a restriction of one of them reaches it
+    const st = status(effect(c, market), R ? R.range(path) : null);
+    if (!st) return [];
     return [{
-      id: r.id, available: !e || e.mode === 'warn', ...(e ? { mode: e.mode } : {}),
+      id: r.id, ...st,
       ...(Array.isArray(r.products) && r.products.length ? { products: r.products.map(prodEntry).filter(Boolean) } : {}),
-      ...(Array.isArray(r.ranges) && r.ranges.length ? { ranges: walk(r.ranges, c) } : {}),
+      ...(Array.isArray(r.ranges) && r.ranges.length ? { ranges: walk(r.ranges, c, path) } : {}),
     }];
   });
   const inRanges = new Set();
@@ -230,7 +241,7 @@ export function listForMarket(tariff, market) {
   collect(doc.ranges);
   return {
     market,
-    ranges: walk(doc.ranges, []),
+    ranges: walk(doc.ranges, [], []),
     products: Object.keys(doc.products ?? {}).filter((p) => !inRanges.has(p)).map(prodEntry).filter(Boolean), // products held by no range
   };
 }

@@ -13,14 +13,18 @@ Nothing to install. Run it from this directory.
 
 ```
 node bin/oqf.js validate <tariff.json | package directory>
-node bin/oqf.js eval     <tariff> <input.json> [--catalogue file.json ...]   # result as JSON on stdout; extra translation layers, later ones win
+node bin/oqf.js eval     <tariff> <input.json> [--catalogue file.json ...] [--conditions f ...] [--date YYYY-MM-DD]   # result as JSON on stdout; extra translation layers, later ones win; restrictions of dealer conditions (section 13.3)
 node bin/oqf.js i18n extract <tariff> --locale <tag>     # every translatable text with its key, as a catalogue to translate
 node bin/oqf.js i18n missing <tariff> --locale <tag> [--strict]   # the keys with no text written for that locale
-node bin/oqf.js list     <tariff> --market <BE> [--json] # the ranges and products as they appear in a market
+node bin/oqf.js list     <tariff> [--market <BE>] [--conditions f ...] [--date YYYY-MM-DD] [--language tag] [--json] # the ranges and products as they appear in a market and under the restrictions
 node bin/oqf.js test     <tariff> [cases.json ...]      # a package without case files runs conformance/*.json
 node bin/oqf.js order    <tariff> <order.json>          # checks an order against the tariff (Part 2, section 4)
 node bin/oqf.js verdict  <tariff> [cases.json ...] [--json]   # one answer: valid + cases pass, ends with a VERDICT line
 node bin/oqf.js bench    <tariff> <prices.csv | cases.json> [...] [--tolerance n] [--json]   # price bench, ends with a BENCH line
+node bin/oqf.js agreement <agreement.json> [<tariff>]   # validates a supplier agreement (rule 12), against the tariff when given
+node bin/oqf.js conditions <conditions.json> [<tariff>] # validates dealer conditions and their restrictions (rule 13), against the tariff when given
+node bin/oqf.js price    <tariff> <input.json> [--conditions f ...] [--agreement f ...] [--code C ...] [--date YYYY-MM-DD] [--dealer id] [--group g ...] [--choice id ...] [--market XX]
+                                                          # the priced result: dealer conditions (section 13) and supplier agreements (section 13.1)
 node --test                                              # unit tests
 ```
 
@@ -62,12 +66,19 @@ checked) and `tariff.json`; a single document works too. The ZIP form (`.oqf`) i
 ## API (`src/index.js`)
 
 ```js
-import { loadTariff, validateTariff, evaluate, applyConditions, runCases } from './src/index.js';
+import { loadTariff, validateTariff, evaluate, applyConditions, validateConditions, runCases } from './src/index.js';
 
 const tariff = loadTariff('path/to/package-or-file.json');   // or an object
 const { valid, errors, warnings } = validateTariff(tariff);  // [{ path, message }]
 const result = evaluate(tariff, { product: 'p', values: { width: 1200 } });
 const priced = applyConditions(tariff, result, conditions);  // dealer conditions, line by line
+const withAgreements = applyConditions(tariff, result, conditions, { agreements, date: '2026-10-02', codes: ['SPRING26'], dealer: 'D-1' }); // and supplier agreements (section 13.1)
+validateAgreement(agreement, tariff);                        // { valid, errors, warnings }; codeDigest(id, code) is the fingerprint of a code
+const layered = applyConditions(tariff, result, [supplierConditions, programConditions, dealerConditions], { date: '2027-03-15' }); // layers in cascade (section 13.4): `layers` on every line, `purchaseByLayer` on every item
+// restrictions of the dealer conditions (section 13.3): given to evaluate, they grey, hide or flag products, options and values
+const restricted = evaluate(tariff, input, { conditions, date: '2026-10-02' }); // conditions: one document or a list; date needed by a restriction with a period
+validateConditions(conditions, tariff);                      // { valid, errors, warnings } (rule 13 of section 15)
+listForMarket(tariff, null, { conditions, date: '2026-10-02', language: 'en' }); // products and ranges with the restrictions: `hide` left out, `block` not available
 const report = runCases(tariff, casesDocument);              // { passed, failed, results }
 
 // languages, translation catalogues and markets (sections 2.3, 2.7 to 2.9, 3.1)
@@ -153,6 +164,7 @@ bytes, and the median and 95th percentile of one change for the interpreter, the
 | `src/validate.js` | validation (section 15) |
 | `src/evaluate.js` | evaluation algorithm, price lines, result (sections 9, 11, 12) |
 | `src/conditions.js` | dealer conditions (section 13) |
+| `src/agreements.js` | supplier agreements (section 13.1): validation (rule 12), codes, resolution of the advantages line by line, trace |
 | `src/conformance.js` | `expect` comparison and case runner (section 14) |
 | `src/i18n.js`, `src/countries.js`, `src/languages.js` | language tags and country codes (ISO 639-1 and ISO 3166-1 lists, with their source), the fallback chain, label resolution with catalogues (sections 2.3, 2.7) |
 | `src/keys.js`, `src/translations.js` | the keys of the translatable texts, catalogue checks, extract, missing, coverage (section 2.8) |

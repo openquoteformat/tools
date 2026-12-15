@@ -8,7 +8,7 @@ Reference implementation of the OpenQuote Format (OQF) 0.1: a reader/validator/e
 
 ## Repository map
 
-- `reader/src/`: `browser.js` (browser-safe entry: the API of `index.js` minus anything that needs `node:fs`; `definition-fs.js` holds the file-system loading), `decimal.js` (exact decimals on BigInt), `lexer.js` / `parser.js` / `ast-json.js` / `expr.js` / `evaluator.js` (expressions), `tables.js`, `definition.js` (package loading, effective definition), `validate.js` (spec section 15), `evaluate.js` (evaluation and result), `conditions.js` (dealer conditions), `conformance.js` (case runner), `order.js` (Part 2), `verdict.js`, `bench.js`, `describe.js` (descriptions with variants), `i18n.js` / `countries.js` / `languages.js` (language tags, country codes, fallback), `keys.js` / `translations.js` (keys and catalogues), `icu.js` (message labels), `markets.js` (markets), `visual-diff.js` (JSON Patch between two visuals), `index.js` (public API).
+- `reader/src/`: `browser.js` (browser-safe entry: the API of `index.js` minus anything that needs `node:fs`; `definition-fs.js` holds the file-system loading), `decimal.js` (exact decimals on BigInt), `lexer.js` / `parser.js` / `ast-json.js` / `expr.js` / `evaluator.js` (expressions), `tables.js`, `definition.js` (package loading, effective definition), `validate.js` (spec section 15), `evaluate.js` (evaluation and result), `conditions.js` (dealer conditions), `restrictions.js` (restrictions of the dealer conditions, section 13.3), `conformance.js` (case runner), `order.js` (Part 2), `verdict.js`, `bench.js`, `describe.js` (descriptions with variants), `i18n.js` / `countries.js` / `languages.js` (language tags, country codes, fallback), `keys.js` / `translations.js` (keys and catalogues), `icu.js` (message labels), `markets.js` (markets), `visual-diff.js` (JSON Patch between two visuals), `index.js` (public API).
 - `reader/bin/oqf.js`: the CLI. `reader/scripts/make-manifest.js`: writes `manifest.json` of a package. `reader/test/`: unit tests.
 - `viewer/src/` (server, page, `public/app.js`), `viewer/bin/oqf-view.js`, `viewer/test/`.
 - `viewer-html/`: the standalone single-file viewer (React, bundled by esbuild into `dist/oqf-viewer.html`; the website serves the same file) and the `OqfViewer` React component. Sources in `src/`, tests in `test/`, tools in `scripts/`. See its README.
@@ -16,9 +16,9 @@ Reference implementation of the OpenQuote Format (OQF) 0.1: a reader/validator/e
 ## Commands
 
 ```bash
-(cd reader && node --test)     # 435 tests expected to pass
-(cd viewer && node --test)     # 22 tests expected to pass
-(cd viewer-html && node --test) # the single-file viewer (needs esbuild and react only to build, not to test)
+(cd reader && node --test)     # 551 tests expected to pass
+(cd viewer && node --test)     # 23 tests expected to pass
+(cd viewer-html && node --test) # 80 tests expected to pass: the single-file viewer (needs esbuild and react only to build, not to test)
 ```
 
 Both need the sibling repository `../spec` (conformance suite, examples, vocabulary). The reader test `semantic-onrequest.test.js` also uses `../agent-kit` when present (it is skipped otherwise).

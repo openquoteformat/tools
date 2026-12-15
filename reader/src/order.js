@@ -2,6 +2,7 @@
 
 import { asTariff } from './definition.js';
 import { evaluate } from './evaluate.js';
+import { evaluateBasket } from './basket.js';
 import { Decimal } from './decimal.js';
 
 /** Two JSON scalars are equal; numbers (JSON numbers or decimal strings) are compared numerically. */
@@ -108,6 +109,26 @@ export function compareResults(ordered, computed, path = 'result') {
 }
 
 /**
+ * Compare the `basket` written in an order (Part 2, section 2: `lines`, `itemsTotal`, `total`) with the basket computed from the tariff.
+ * @returns {{ path: string, ordered: any, computed: any }[]}
+ */
+export function compareBasket(ordered, computed) {
+  const diffs = [];
+  const diff = (p, a, b) => diffs.push({ path: `basket.${p}`, ordered: a, computed: b });
+  for (const k of ['itemsTotal', 'total']) if ((ordered?.[k] ?? null) !== (computed[k] ?? null)) diff(k, ordered?.[k], computed[k]);
+  const ol = Array.isArray(ordered?.lines) ? ordered.lines : [];
+  if (ol.length !== computed.lines.length) diff('lines.length', ol.length, computed.lines.length);
+  computed.lines.forEach((cl, i) => {
+    const o = ol[i];
+    if (!o) return;
+    for (const k of ['id', 'kind', 'amount', 'discountCode', 'visibility']) if (o[k] !== cl[k]) diff(`lines.${cl.id}.${k}`, o[k], cl[k]);
+    if ((o.net ?? false) !== (cl.net ?? false)) diff(`lines.${cl.id}.net`, o.net, cl.net);
+    if ((o.taxCategory ?? null) !== (cl.taxCategory ?? null)) diff(`lines.${cl.id}.taxCategory`, o.taxCategory, cl.taxCategory);
+  });
+  return diffs;
+}
+
+/**
  * Check an order (Part 2, section 4, steps 2 to 4; step 1, the schema, is left to a schema validator).
  * @param {any} tariff a loaded tariff
  * @param {any} order the order document
@@ -155,6 +176,20 @@ export function checkOrder(tariff, order, options = {}) {
     for (const d of differences) issue(`${at}.${d.path}`, `ordered ${JSON.stringify(d.ordered)}, computed ${JSON.stringify(d.computed)}`);
     out.push({ line: item?.line, ok: differences.length === 0, differences });
   });
+
+  // the lines and rules the tariff defines for the whole order (Part 1 section 9.9, Part 2 section 4 step 5)
+  const doc = t.document;
+  const hasBasket = (doc.basketLines ?? []).length > 0 || (doc.basketRules ?? []).length > 0;
+  if (hasBasket && order?.basket === undefined) issue('basket', "the tariff defines basket lines or rules: the order must carry 'basket' (Part 2, section 4)");
+  if (order?.basket !== undefined && items.length > 0) {
+    try {
+      const computed = evaluateBasket(t, { items: items.map((i) => i?.input ?? {}), ...(order.market !== undefined ? { market: order.market } : {}) });
+      if (computed.status !== 'ok') issue('basket', `the basket of the order is '${computed.status}': ${computed.messages.map((m) => m.rule ?? m.code).join(', ')}`);
+      for (const d of compareBasket(order.basket, computed)) issue(d.path, `ordered ${JSON.stringify(d.ordered)}, computed ${JSON.stringify(d.computed)}`);
+    } catch (e) {
+      issue('basket', `evaluation failed: ${e.message}`);
+    }
+  }
 
   return { ok: issues.length === 0, issues, items: out };
 }

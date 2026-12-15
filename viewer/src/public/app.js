@@ -13,7 +13,7 @@ const DICT = {
     quantity: 'Quantity', language: 'Language', market: 'Market', noMarket: '(no market)', notOrderable: 'not orderable in this market', warnMarket: 'warning in this market', languageNote: 'texts written in {l}: {w} of {t}; {f} fall back', wording: 'Wording', technical: 'trade', simple: 'customer', showHidden: 'Show hidden properties',
     reset: 'reset', none: '(none)', add: 'Add', remove: 'Remove', byRule: 'Present by rule of the tariff', notPresent: 'not present', hidden: 'hidden',
     locked: 'locked by the parent', rejectedInput: 'input not used', ignoredInputs: 'Ignored inputs', required: 'required', orderStage: 'order stage',
-    o_input: 'input', o_default: 'default', o_bound: 'bound', o_none: 'none', o_hidden: 'hidden',
+    assembly_integrated: 'integrated', assembly_supplied: 'supplied', o_input: 'input', o_default: 'default', o_bound: 'bound', o_none: 'none', o_hidden: 'hidden',
     s_ok: 'ok', s_on_request: 'on request', s_blocked: 'blocked', messages: 'Messages', lines: 'Price lines', noLines: 'No line.',
     label: 'Label', kind: 'Kind', code: 'Code', amount: 'Amount', net: 'net', dealer: 'dealer', unitTotal: 'Unit total', total: 'Total', orderCode: 'Order code',
     subtotal: 'Instance unit total', copyInput: 'Copy input (JSON)', copyResult: 'Copy result (JSON)', copied: 'Copied',
@@ -281,7 +281,7 @@ function control(p, path, off) {
 }
 
 function componentBox(c, path) {
-  const box = h('fieldset', { class: 'comp' }, h('legend', {}, c.label, c.userPlaced ? ` (${c.instances.length}/${c.max})` : ''));
+  const box = h('fieldset', { class: 'comp' }, h('legend', {}, c.label, c.userPlaced ? ` (${c.instances.length}/${c.max ?? '∞'})` : ''));
   if (!c.userPlaced) box.append(h('p', { class: 'muted' }, c.instances.length ? t('byRule') : `${t('byRule')}: ${t('notPresent')}`));
   for (const inst of c.instances) {
     const here = [...path, c.id, inst.inputIndex];
@@ -290,7 +290,7 @@ function componentBox(c, path) {
         c.userPlaced ? h('button', { onclick: () => { nodeAt(path, true).components[c.id].splice(inst.inputIndex, 1); refresh(); } }, t('remove')) : null),
       itemForm(inst, here)));
   }
-  if (c.userPlaced && c.instances.length < c.max) {
+  if (c.userPlaced && (c.max === null || c.instances.length < c.max)) {
     const pick = h('select', {}, c.accepts.map((a) => h('option', { value: a.id }, `${a.label} (${a.id})`)));
     box.append(h('div', { class: 'controls' }, pick, h('button', { onclick: () => { ((nodeAt(path, true).components ??= {})[c.id] ??= []).push({ product: pick.value }); refresh(); } }, t('add'))));
   }
@@ -338,7 +338,7 @@ function resultNode(n, top) {
     certificationBadges(n.certifications, true),
     ecoTable(n),
     top ? null : h('p', {}, `${t('subtotal')}: `, h('strong', {}, money(n.unitTotal))));
-  for (const c of n.components) for (const inst of c.instances) wrap.append(h('div', {}, h('div', { class: 'muted' }, c.label), resultNode(inst, false)));
+  for (const c of n.components) for (const inst of c.instances) wrap.append(h('div', {}, h('div', { class: 'muted' }, c.label, c.assembly ? h('span', { class: 'tag' }, t(`assembly_${c.assembly}`)) : null), resultNode(inst, false)));
   return wrap;
 }
 

@@ -18,6 +18,7 @@ import { whatChanged, decimalDiff } from '../format.js';
 import { runAllCases } from '../cases.js';
 import { fromIssues, runtimeProblem } from '../diagnostics.js';
 import { encodeState, decodeState } from '../state.js';
+import { agreementDocs, conditionRowsOf, conditionLayers, enabledLayers, plannedDate, todayIso } from '../agreements.js';
 import { supportsFolderPicker, readDirectory, changedPaths, manifestFor, rememberFolder, recallFolder, ensureAccess } from '../livefolder.js';
 import { loadFromUrl, UrlError } from '../url.js';
 import { productPictogram } from '../pictogram.js';
@@ -29,6 +30,10 @@ const enc = new TextEncoder();
 const THEMES = ['auto', 'light', 'dark'];
 function applyTheme(t) { if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t; }
 const hosted = /^https?:$/.test(location.protocol);
+
+/** The state of the supplier agreements panel: documents `{ file, doc, on }`, codes typed, dealer id, groups (a text), advantages chosen, delay in days, planned date ('' = today + delay), customer view. */
+// `layers`: the dealer conditions as layers (Part 1 sections 13.3, 13.4), from `conditions/` of the package or loaded, each switched on or off
+const EMPTY_AGR = { docs: [], layers: [], codes: [], dealer: '', groups: '', choices: [], delay: 30, date: '', customer: false };
 
 function exampleFiles(ex) { return new Map(Object.entries(ex.files).map(([p, t]) => [p, /\.json$/.test(p) ? enc.encode(t) : Uint8Array.from(atob(t), (c) => c.charCodeAt(0))])); }
 
@@ -65,6 +70,7 @@ export function OqfViewer(props = {}) {
   const [query, setQuery] = useState('');
   const [showHidden, setShowHidden] = useState(false);
   const [condRows, setCondRows] = useState({});
+  const [agr, setAgr] = useState(EMPTY_AGR); // supplier agreements (section 13.1): the documents, the codes typed, the dealer, the planned order date, the view
   const [theme, setTheme] = useState(() => props.theme ?? new URLSearchParams(location.hash.slice(1)).get('theme') ?? store.get('theme') ?? 'auto');
   const [dragging, setDragging] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -110,6 +116,7 @@ export function OqfViewer(props = {}) {
         setLanguage((l) => (l && s.languages.includes(l) ? l : s.defaultLanguage));
         if (!s.valid && viewRef.current !== 'problems') { beforeProblems.current = viewRef.current; setView('problems'); }
         else if (s.valid && viewRef.current === 'problems' && beforeProblems.current) { setView(beforeProblems.current); beforeProblems.current = null; }
+        setAgr((a) => ({ ...a, docs: agreementDocs(r.pkg.files).map((x) => ({ ...x, on: a.docs.find((d) => d.file === x.file)?.on ?? true })), layers: [...conditionLayers(r.pkg.files).map((x) => ({ ...x, on: a.layers.find((d) => d.file === x.file)?.on ?? true })), ...a.layers.filter((l) => l.loaded)] }));
         setStage('ready');
         return r;
       }
@@ -118,7 +125,8 @@ export function OqfViewer(props = {}) {
       const lang = st?.input?.language ?? matchLanguage([store.get('tariffLang'), uiLangRef.current, ...(navigator.languages ?? [navigator.language])].filter(Boolean), s.languages, s.defaultLanguage);
       setLanguage(lang); setMarket(st?.input?.market ?? s.defaultMarket ?? '');
       if (st?.variant) setVariant(st.variant);
-      setPath([]); setQuery(''); setCondRows({});
+      setPath([]); setQuery(''); setCondRows(conditionRowsOf(r.pkg.files) ?? {});
+      { const { off = [], ...rest } = st?.agr ?? {}; setAgr({ ...EMPTY_AGR, docs: agreementDocs(r.pkg.files).map((x) => ({ ...x, on: true })), layers: conditionLayers(r.pkg.files).map((x) => ({ ...x, on: !off.includes(x.file) })), ...rest }); }
       const known = st?.input?.product && s.products.some((p) => p.id === st.input.product);
       setInput(known ? { ...freshInput(st.input.product, {}, s), ...st.input } : null);
       setView(!s.valid ? 'problems' : known ? 'configure' : st?.view && ['cases', 'translations', 'json', 'problems'].includes(st.view) ? st.view : 'catalogue');
@@ -233,7 +241,13 @@ export function OqfViewer(props = {}) {
   // ---- evaluation ----
   const inputEff = useMemo(() => (input ? { ...input, language, ...(market ? { market } : {}) } : null), [input, language, market]);
   const debounced = useDebounced(inputEff, 50);
-  const ev = useMemo(() => (doc && valid && debounced ? evaluateView(tariff, debounced, { audience, variant, evaluate: doc.engine.evaluate }) : null), [doc, valid, debounced, audience, variant, tariff]);
+  // the dealer conditions in layers (sections 13.3, 13.4) act during the evaluation: their restrictions grey out, hide or flag; the date is the
+  // planned order date of the summary (section 13.2), the same for the restrictions with a period, the dates of the layers and the agreements
+  const today = useMemo(() => todayIso(), []);
+  const planned = plannedDate({ today, delay: agr.delay, date: agr.date });
+  const restr = useMemo(() => { const on = enabledLayers(agr.layers); return on.length ? { conditions: on, date: planned } : null; }, [agr.layers, planned]);
+  const evalFn = useCallback((t, i) => (restr ? doc.engine.evaluate(t, i, restr) : doc.engine.evaluate(t, i)), [doc, restr]);
+  const ev = useMemo(() => (doc && valid && debounced ? evaluateView(tariff, debounced, { audience, variant, evaluate: evalFn, restrictions: restr }) : null), [doc, valid, debounced, audience, variant, tariff, evalFn, restr]);
   useEffect(() => { if (ev?.result && props.onChange) props.onChange(cleanInput(inputEff), ev.result); }, [ev]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (summary && props.onOpen) props.onOpen(summary); }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
   const prevForm = useRef(null);
@@ -242,7 +256,7 @@ export function OqfViewer(props = {}) {
   useEffect(() => { prevForm.current = ev?.form ?? null; }, [ev]);
 
   // ---- catalogue ----
-  const catalogue = useMemo(() => (valid ? catalogueView(tariff, { language, market: market || null, variant, audience }) : null), [tariff, valid, language, market, variant, audience]);
+  const catalogue = useMemo(() => (valid ? catalogueView(tariff, { language, market: market || null, variant, audience, restrictions: restr }) : null), [tariff, valid, language, market, variant, audience, restr]);
   const rangeIdx = useMemo(() => (tariff ? rangeIndex(tariff.document) : new Map()), [tariff]);
   const results = useMemo(() => {
     if (!doc || !valid || !query.trim()) return [];
@@ -263,16 +277,16 @@ export function OqfViewer(props = {}) {
   }, [doc, tariff, summary]);
   // "from" price of a product: its default configuration, evaluated once
   const fromCache = useRef(new Map());
-  useEffect(() => { fromCache.current = new Map(); }, [doc]);
+  useEffect(() => { fromCache.current = new Map(); }, [doc, evalFn]);
   const fromPrice = useCallback((id) => {
     const c = fromCache.current;
     if (!c.has(id)) {
       let v = null;
-      try { const r = doc.engine.evaluate(tariff, freshInput(id, {}, summary)); v = { total: r.unitTotal, status: r.status, components: (r.components ?? []).length, options: (r.properties ?? []).filter((p) => p.visible !== false).length }; } catch { /* no price */ }
+      try { const r = evalFn(tariff, freshInput(id, {}, summary)); v = { total: r.unitTotal, status: r.status, components: (r.components ?? []).length, options: (r.properties ?? []).filter((p) => p.visible !== false).length }; } catch { /* no price */ }
       c.set(id, v);
     }
     return c.get(id);
-  }, [doc, tariff, summary]);
+  }, [doc, tariff, summary, evalFn]);
   // what choosing a value would do to the unit total (the whole tariff decides: rules, other lines): "+120.00", "-10.00", "blocked", or null
   const deltaCache = useRef(new Map());
   useEffect(() => { deltaCache.current = new Map(); }, [ev, doc]);
@@ -285,13 +299,13 @@ export function OqfViewer(props = {}) {
       try {
         const n = structuredClone(inputEff);
         (nodeAt(n, path, true).values ??= {})[propId] = valueId;
-        const r = doc.engine.evaluate(tariff, n);
+        const r = evalFn(tariff, n);
         d = r.status === 'blocked' ? 'blocked' : r.unitTotal == null ? null : decimalDiff(ev.result.unitTotal, r.unitTotal);
       } catch { d = null; }
       c.set(key, d);
     }
     return c.get(key);
-  }, [ev, inputEff, doc, tariff]);
+  }, [ev, inputEff, doc, tariff, evalFn]);
   const describeProduct = useCallback((id) => {
     const d = describe(tariff.document.products[id], variant, language, tariff);
     return d && d.length > 130 ? `${d.slice(0, 127)}…` : d;
@@ -374,9 +388,9 @@ export function OqfViewer(props = {}) {
   useEffect(() => {
     if (!doc || embedded) return;
     const src = doc.source;
-    const h = encodeState({ example: src.kind === 'example' ? src.id : undefined, url: src.kind === 'url' ? src.url : undefined, input: view === 'configure' ? inputEff && cleanInput(inputEff) : undefined, variant, view: view === 'configure' ? undefined : view, ui: uiExplicit.current ? uiLang : undefined });
+    const h = encodeState({ example: src.kind === 'example' ? src.id : undefined, url: src.kind === 'url' ? src.url : undefined, input: view === 'configure' ? inputEff && cleanInput(inputEff) : undefined, variant, view: view === 'configure' ? undefined : view, ui: uiExplicit.current ? uiLang : undefined, agr: agr.docs.length ? agr : undefined });
     history.replaceState(null, '', `${location.pathname}${location.search}#${h}`);
-  }, [doc, inputEff, variant, view, uiLang]);
+  }, [doc, inputEff, variant, view, uiLang, agr]);
   useEffect(() => { applyTheme(theme); store.set('theme', theme); }, [theme]);
   useEffect(() => { document.documentElement.lang = uiLang; }, [uiLang]);
   // a manual choice of the interface language is saved and wins over the detection; the tariff follows when it has that language
@@ -392,7 +406,7 @@ export function OqfViewer(props = {}) {
   }, [view]);
 
   const markets = summary?.markets ?? [];
-  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, markets }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, markets]);
+  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, agr, setAgr, markets, today, planned }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, agr, markets, today, planned]);
 
   if (stage === 'loading') return <Loading phase={progress.phase} fraction={progress.fraction} detail={progress.detail} />;
   if (stage === 'landing' || !doc) return <><Landing key={uiLang} uiLang={uiLang} onUiLang={chooseUi} onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;

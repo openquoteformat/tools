@@ -1,10 +1,18 @@
 #!/usr/bin/env node
 // oqf: command line of the OpenQuote Format reference reader.
 //   oqf validate <file or directory>
-//   oqf eval <tariff> <input.json> [--catalogue file.json ...]   (extra translation layers, later ones win)
+//   oqf eval <tariff> <input.json> [--catalogue file.json ...] [--conditions f ...] [--date D]
+//                                            (extra translation layers, later ones win; the restrictions of dealer conditions, section 13.3)
+//   oqf basket <tariff> <basket.json> [--catalogue file.json ...]   (the items of a quote or an order evaluated together, with the basket lines: Part 1 section 9.9)
+//   oqf price <tariff> <input.json> [--conditions f ...] [--agreement f ...] [--code C ...] [--date D] [--dealer id] [--group g ...] [--choice id ...] [--market XX]
+//                                            (the priced result: dealer conditions of section 13 and supplier agreements of section 13.1; an input with `items` is a basket)
+//                                            the restrictions of the conditions (section 13.3) apply to the evaluation
+//   oqf agreement <agreement.json> [<tariff>]   (validates a supplier agreement, against the tariff when it is given)
+//   oqf conditions <conditions.json> [<tariff>]   (validates dealer conditions and their restrictions, rule 13; against the tariff when it is given)
 //   oqf i18n extract <tariff> --locale <tag>   (every translatable text with its key, as a catalogue to translate)
 //   oqf i18n missing <tariff> --locale <tag> [--strict]   (the keys with no text written for that locale)
-//   oqf list <tariff> --market <ISO 3166-1 alpha-2> [--json]   (the ranges and products as they appear in a market)
+//   oqf list <tariff> [--market <ISO 3166-1 alpha-2>] [--conditions f ...] [--date D] [--language tag] [--json]
+//                                            (the ranges and products as they appear in a market and under the restrictions of the conditions)
 //   oqf test <tariff> [cases.json ...]      (a package without case files runs conformance/*.json)
 //   oqf order <tariff> <order.json>         (checks an order against the tariff: specification, Part 2, section 4)
 //   oqf verdict <tariff> [cases.json ...] [--json]   (valid + cases pass: ends with one VERDICT line; exit 0 success, 1 failed)
@@ -14,14 +22,18 @@
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { computeVerdict, checkOrder, coverage, evaluate, extractCatalogue, listForMarket, loadTariff, tagProblem, countryProblem, parseBenchTable, runBench, runCases, validateTariff, LoadError, EvaluationError } from '../src/index.js';
+import { applyConditions, computeVerdict, validateAgreement, validateConditions, checkOrder, coverage, evaluate, evaluateBasket, extractCatalogue, listForMarket, loadTariff, tagProblem, countryProblem, parseBenchTable, runBench, runCases, validateTariff, LoadError, EvaluationError } from '../src/index.js';
 import { formatIssue } from '../src/validate.js';
 
 const USAGE = `usage:
   oqf validate <tariff file or package directory>
-  oqf eval <tariff> <input.json> [--catalogue file.json ...]
+  oqf eval <tariff> <input.json> [--catalogue file.json ...] [--conditions f ...] [--date YYYY-MM-DD]
+  oqf basket <tariff> <basket.json> [--catalogue file.json ...]
+  oqf price <tariff> <input.json> [--conditions f ...] [--agreement f ...] [--code C ...] [--date YYYY-MM-DD] [--dealer id] [--group g ...] [--choice id ...] [--market XX]
+  oqf agreement <agreement.json> [<tariff>]
+  oqf conditions <conditions.json> [<tariff>]
   oqf i18n extract|missing <tariff> --locale <tag> [--strict]
-  oqf list <tariff> --market <country code> [--json]
+  oqf list <tariff> [--market <country code>] [--conditions f ...] [--date YYYY-MM-DD] [--language tag] [--json]
   oqf test <tariff> [cases.json ...]
   oqf order <tariff> <order.json>
   oqf verdict <tariff> [cases.json ...] [--json]
@@ -97,6 +109,29 @@ function main(argv) {
     }
     case 'eval': {
       const cat = [];
+      const conditions = [];
+      let date;
+      const rest = [];
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--catalogue') cat.push(readJsonFile(args[++i] ?? ''));
+        else if (args[i] === '--conditions') conditions.push(readJsonFile(args[++i] ?? '')); // their restrictions apply (section 13.3)
+        else if (args[i] === '--date') date = args[++i];
+        else rest.push(args[i]);
+      }
+      if (rest.length !== 2) return usage();
+      const t = load(rest[0]);
+      try {
+        console.log(JSON.stringify(evaluate(t, readJsonFile(rest[1]), { catalogues: cat, ...(conditions.length ? { conditions, date } : {}) }), null, 2));
+        return 0;
+      } catch (e) {
+        if (!(e instanceof EvaluationError)) throw e;
+        console.error(`error: ${e.message}`);
+        for (const i of e.issues) console.error(`  ${formatIssue(i)}`);
+        return 1;
+      }
+    }
+    case 'basket': {
+      const cat = [];
       const rest = [];
       for (let i = 0; i < args.length; i++) {
         if (args[i] === '--catalogue') cat.push(readJsonFile(args[++i] ?? ''));
@@ -105,7 +140,7 @@ function main(argv) {
       if (rest.length !== 2) return usage();
       const t = load(rest[0]);
       try {
-        console.log(JSON.stringify(evaluate(t, readJsonFile(rest[1]), { catalogues: cat }), null, 2));
+        console.log(JSON.stringify(evaluateBasket(t, readJsonFile(rest[1]), { catalogues: cat }), null, 2));
         return 0;
       } catch (e) {
         if (!(e instanceof EvaluationError)) throw e;
@@ -113,6 +148,56 @@ function main(argv) {
         for (const i of e.issues) console.error(`  ${formatIssue(i)}`);
         return 1;
       }
+    }
+    case 'price': {
+      // the options that take a value; --conditions (several: layers, section 13.4), --agreement, --code, --group and --choice may be repeated
+      const one = { '--date': 'date', '--dealer': 'dealer', '--market': 'market' };
+      const many = { '--conditions': 'conditions', '--agreement': 'agreements', '--code': 'codes', '--group': 'groups', '--choice': 'choices' };
+      const opt = { conditions: [], agreements: [], codes: [], groups: [], choices: [] };
+      const rest = [];
+      for (let i = 0; i < args.length; i++) {
+        if (one[args[i]]) opt[one[args[i]]] = args[++i];
+        else if (many[args[i]]) opt[many[args[i]]].push(args[++i]);
+        else rest.push(args[i]);
+      }
+      if (rest.length !== 2 || rest.some((a) => a === undefined || a.startsWith('--')) || (opt.conditions.length === 0 && opt.agreements.length === 0)) return usage();
+      const t = load(rest[0]);
+      const input = readJsonFile(rest[1]);
+      try {
+        const { conditions, agreements, ...context } = opt;
+        // one document as it is; several are layers applied in cascade, with the trace per layer (section 13.4)
+        const docs = conditions.map(readJsonFile);
+        const cond = docs.length === 0 ? null : docs.length === 1 ? docs[0] : docs;
+        // the restrictions of the conditions act during the evaluation (section 13.3), their discounts on the result (section 13)
+        const evalOptions = cond ? { conditions: cond, date: context.date } : {};
+        const result = Array.isArray(input.items) ? evaluateBasket(t, input, evalOptions) : evaluate(t, input, evalOptions);
+        const priced = applyConditions(t, result, cond, { ...context, agreements: agreements.map(readJsonFile) });
+        console.log(JSON.stringify(priced, null, 2));
+        return 0;
+      } catch (e) {
+        if (e instanceof EvaluationError) {
+          console.error(`error: ${e.message}`);
+          return 1;
+        }
+        console.error(`error: ${e.message}`); // an invalid agreement, the wrong supplier, a date that is missing...
+        return 1;
+      }
+    }
+    case 'agreement': {
+      if (args.length < 1 || args.length > 2) return usage();
+      const v = validateAgreement(readJsonFile(args[0]), args[1] === undefined ? undefined : load(args[1]));
+      for (const w of v.warnings) console.error(`warning: ${formatIssue(w)}`);
+      for (const e of v.errors) console.error(`error: ${formatIssue(e)}`);
+      console.log(v.valid ? `valid (${v.warnings.length} warning(s))` : 'INVALID');
+      return v.valid ? 0 : 1;
+    }
+    case 'conditions': {
+      if (args.length < 1 || args.length > 2) return usage();
+      const v = validateConditions(readJsonFile(args[0]), args[1] === undefined ? undefined : load(args[1]));
+      for (const w of v.warnings) console.error(`warning: ${formatIssue(w)}`);
+      for (const e of v.errors) console.error(`error: ${formatIssue(e)}`);
+      console.log(v.valid ? `valid (${v.warnings.length} warning(s))` : 'INVALID');
+      return v.valid ? 0 : 1;
     }
     case 'i18n': {
       const [sub, ...a] = args;
@@ -137,17 +222,35 @@ function main(argv) {
     }
     case 'list': {
       const json = args.includes('--json');
-      const mi = args.indexOf('--market');
-      const rest = args.filter((x, i) => x !== '--json' && i !== mi && i !== mi + 1);
-      if (mi < 0 || rest.length !== 1) return usage();
-      const problem = countryProblem(args[mi + 1]);
-      if (problem) { console.error(`error: --market: ${problem}`); return 2; }
+      const opt = { market: null, conditions: [], date: undefined, language: undefined };
+      const rest = [];
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--json') continue;
+        if (args[i] === '--market') opt.market = args[++i];
+        else if (args[i] === '--conditions') opt.conditions.push(readJsonFile(args[++i] ?? ''));
+        else if (args[i] === '--date') opt.date = args[++i];
+        else if (args[i] === '--language') opt.language = args[++i];
+        else rest.push(args[i]);
+      }
+      // a market, conditions, or both: without either there is nothing to restrict
+      if (rest.length !== 1 || (opt.market === null && opt.conditions.length === 0)) return usage();
+      if (opt.market !== null) {
+        const problem = countryProblem(opt.market);
+        if (problem) { console.error(`error: --market: ${problem}`); return 2; }
+      }
       const t = load(rest[0]);
       const v = validateTariff(t);
       if (!v.valid) { report(v); console.error('the tariff is invalid'); return 1; }
-      const list = listForMarket(t, args[mi + 1]);
+      let list;
+      try {
+        list = listForMarket(t, opt.market, { conditions: opt.conditions, date: opt.date, language: opt.language });
+      } catch (e) {
+        console.error(`error: ${e.message}`); // conditions of another supplier, invalid, or a period without a date
+        return 1;
+      }
       if (json) { console.log(JSON.stringify(list, null, 2)); return 0; }
-      const note = (e) => (e.mode === 'block' ? '  (not orderable in this market)' : e.mode === 'warn' ? '  (warning in this market)' : '');
+      const why = (r) => `  (${r.mode === 'warn' ? 'warning' : 'not orderable'}: restriction ${r.restriction}${r.text ? `, ${r.text}` : ''})`;
+      const note = (e) => (e.restriction && e.restriction.mode !== 'warn' ? why(e.restriction) : e.mode === 'block' ? '  (not orderable in this market)' : e.mode === 'warn' ? '  (warning in this market)' : e.restriction ? why(e.restriction) : '');
       const show = (rs, ind) => {
         for (const r of rs) {
           console.log(`${ind}range ${r.id}${note(r)}`);
@@ -155,7 +258,7 @@ function main(argv) {
           show(r.ranges ?? [], `${ind}  `);
         }
       };
-      console.log(`market ${list.market}`);
+      console.log(list.market === null ? 'no market' : `market ${list.market}`);
       show(list.ranges, '');
       for (const p of list.products) console.log(`${p.id}${note(p)}`);
       return 0;

@@ -16,7 +16,7 @@ export const KEYWORDS = new Set(['true', 'false', 'null', 'if', 'then', 'else', 
  * Reserved words of section 2.1: keywords plus the words with a special meaning in paths
  * (`measure` starts the path of a measure, section 4.4).
  */
-export const RESERVED = new Set([...KEYWORDS, 'parent', 'row', 'quantity', 'position', 'index', 'measure', 'performance', 'market']);
+export const RESERVED = new Set([...KEYWORDS, 'parent', 'row', 'quantity', 'position', 'index', 'measure', 'performance', 'market', 'item']);
 
 const TWO_CHAR = new Set(['==', '!=', '<=', '>=', '=>', '..']);
 const ONE_CHAR = new Set(['+', '-', '*', '/', '<', '>', '(', ')', '{', '}', '[', ']', ',', ';', '.']);

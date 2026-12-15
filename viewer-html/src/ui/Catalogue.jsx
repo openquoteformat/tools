@@ -50,8 +50,10 @@ function ProductCard({ p, onPick, via }) {
           {from?.components > 0 && <span className="chip chip--plain">{tp('cat.sub', from.components)}</span>}
           {via && <span className="chip chip--via"><Icon name="search" size={12} />{via}</span>}
           {p.mode === 'block' && <span className="chip chip--warn">{t('cat.notOrderable')}</span>}
-          {p.mode === 'warn' && <span className="chip chip--warn">{t('cat.warnMarket')}</span>}
+          {p.mode === 'warn' && <span className="chip chip--warn">{p.restriction ? t('cat.warnRestricted') : t('cat.warnMarket')}</span>}
+          {p.restriction && <span className={`layerchip layerchip--${p.restriction.by}`}>{t(`layer.${p.restriction.by}`)}</span>}
         </span>
+        {p.restriction?.text && <span className="pcard__why">{p.restriction.text}</span>}
       </span>
       <span className="pcard__price">
         {from?.total && from.status === 'ok' ? <><small>{t('cat.from')}</small><strong><Money value={from.total} plain /></strong></> : <small>{from?.status === 'on-request' ? t('cat.onRequest') : from?.status === 'blocked' ? t('cat.unavailable') : ''}</small>}
@@ -76,6 +78,8 @@ function RangeCard({ r, onOpen }) {
         <span className="rcard__meta">{r.ranges.length ? tp('cat.ranges', r.ranges.length) : ''}{tp('cat.products', n)}</span>
         {r.description && <span className="pcard__desc">{r.description}</span>}
         {r.mode === 'block' && <span className="chip chip--warn">{t('cat.notOrderable')}</span>}
+        {r.restriction && <span className={`layerchip layerchip--${r.restriction.by}`}>{t(`layer.${r.restriction.by}`)}</span>}
+        {r.restriction?.text && <span className="pcard__why">{r.restriction.text}</span>}
       </span>
       <Icon name="chevron" className="rcard__go" />
     </button>

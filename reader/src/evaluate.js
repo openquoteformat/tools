@@ -17,13 +17,14 @@ import { countryProblem, tagProblem } from './i18n.js';
 import { esc } from './keys.js';
 import { formatMessage, parseMessage } from './icu.js';
 import { effect, extend, productEffect } from './markets.js';
+import { prepareRestrictions } from './restrictions.js';
 import { toExpr } from './expr.js';
 import { gridCell } from './tables.js';
 import { validateTariff, formatIssue } from './validate.js';
 
 const MAX_PASSES = 16;
 const PRICE_KEYS = ['amount', 'rate', 'percent', 'grid', 'onRequest'];
-const VISUAL_LITERALS = ['type', 'supplier', 'model']; // members of `visual` that are texts, not expressions (section 12.1)
+const VISUAL_LITERALS = ['type', 'supplier', 'model', 'fidelity']; // members of `visual` that are texts, not expressions (section 12.1)
 
 /** Raised when the tariff is invalid (a reader MUST refuse it) or the input cannot be evaluated at all. */
 export class EvaluationError extends Error {
@@ -44,6 +45,8 @@ function quantityOf(raw, what) {
 }
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+/** The maximum number of instances of a component (section 6): 1 when `max` is absent, no limit when it is `null`. */
+const maxOf = (comp) => (comp.max === null ? Infinity : (comp.max ?? 1));
 const num = (v) => (v instanceof Decimal ? v : null);
 
 /** Runtime value -> JSON value of a result. */
@@ -64,23 +67,29 @@ function valueKey(v) {
  * Evaluate a configuration.
  * @param {import('./definition.js').Tariff|object} tariffLike
  * @param {object} input section 11.1
- * @param {{ catalogues?: object[] }} [options] `catalogues`: translation layers for this evaluation, which win over those of the package (section 2.8); they change texts only
+ * @param {{ catalogues?: object[], conditions?: object|object[], date?: string }} [options] `catalogues`: translation layers for this evaluation, which win over those of the package (section 2.8); they change texts only.
+ *   `conditions`: one or more dealer conditions documents whose `restrictions` apply to this evaluation (section 13.3); `date`: the date of the order at the supplier (section 13.2), needed by a restriction with a period
  * @returns {object} the configured item (section 12)
  * @throws {EvaluationError}
  */
 export function evaluate(tariffLike, input, options = {}) {
   const base = asTariff(tariffLike);
   assertEvaluable(base, input);
-  return evaluateIn(base.withCatalogues(options.catalogues ?? []), input, null); // the checks above ran on the tariff alone: texts never change them
+  return evaluateIn(base.withCatalogues(options.catalogues ?? []), input, null, options); // the checks above ran on the tariff alone: texts never change them
 }
 
 /** The checks that come first in every evaluation: the tariff is valid (section 15) and the input names a product. Shared with the compiled mode. */
 export function assertEvaluable(base, input) {
+  assertValidTariff(base);
+  if (!isObj(input) || typeof input.product !== 'string') throw new EvaluationError("input needs a 'product'");
+}
+
+/** A reader refuses an invalid tariff (section 15). */
+export function assertValidTariff(base) {
   const v = validateTariff(base);
   if (!v.valid) {
     throw new EvaluationError(`the tariff is invalid (${v.errors.length} error(s)); first: ${formatIssue(v.errors[0])}`, v.errors);
   }
-  if (!isObj(input) || typeof input.product !== 'string') throw new EvaluationError("input needs a 'product'");
 }
 
 /** The default evaluation of an expression member: parse (cached), then walk the tree. */
@@ -94,15 +103,16 @@ const interpret = (member, scope) => evalExpr(toExpr(member), scope);
  * @param {object} input
  * @param {object|null} engine
  */
-export function evaluateIn(tariff, input, engine) {
-  if (input.language !== undefined && tagProblem(input.language)) throw new EvaluationError(`input.language: ${tagProblem(input.language)}`);
-  if (input.market !== undefined && input.market !== null && countryProblem(input.market)) throw new EvaluationError(`input.market: ${countryProblem(input.market)}`);
-  if (!Object.hasOwn(tariff.document.products, input.product)) throw new EvaluationError(`unknown product '${input.product}'`);
-  const stage = input.stage ?? 'quote';
-  if (stage !== 'quote' && stage !== 'order') throw new EvaluationError("stage is 'quote' or 'order'");
-  const quantity = quantityOf(input.quantity, 'quantity');
+export function evaluateIn(tariff, input, engine, options = {}) {
+  return evaluateItemIn(tariff, input, engine, options).result;
+}
+
+/**
+ * The context shared by everything that is evaluated together: the tariff, the language and the market, the tables, the rounding.
+ * `engine` as in `evaluateIn`. A basket (section 9.9) has one of its own, besides those of its items.
+ */
+export function makeCtx(tariff, engine, lang, market, stage) {
   const doc = tariff.document;
-  const lang = input.language ?? defaultLanguage(tariff);
   const ctx = {
     tariff,
     engine,
@@ -113,20 +123,47 @@ export function evaluateIn(tariff, input, engine) {
     defaultLang: defaultLanguage(tariff),
     languages: Array.isArray(doc.tariff.languages) ? doc.tariff.languages : [],
     lang,
-    market: input.market === undefined ? (tariff.document.tariff.defaultMarket ?? null) : input.market, // section 2.7: the input, else the default market, else none
+    market: market === undefined ? (tariff.document.tariff.defaultMarket ?? null) : market, // section 2.7: the input, else the default market, else none
     catalogues: tariff.catalogues,
     owners: tariff.index().owners,
     stage,
   };
   ctx.resolve = engine ? engine.resolver(tariff.catalogues, lang, ctx.defaultLang, ctx.languages) : null;
   ctx.trMemo = ctx.resolve ? ctx.resolve.tr : undefined;
+  return ctx;
+}
+
+/** `language` and `market` of an input (a basket or an item), checked (sections 2.7 and 11.1). */
+export function checkLanguageAndMarket(input) {
+  if (input.language !== undefined && tagProblem(input.language)) throw new EvaluationError(`input.language: ${tagProblem(input.language)}`);
+  if (input.market !== undefined && input.market !== null && countryProblem(input.market)) throw new EvaluationError(`input.market: ${countryProblem(input.market)}`);
+}
+
+/** `evaluateIn` that also gives the evaluated item (the scope its expressions were read in: a basket reads it, section 9.9). */
+export function evaluateItemIn(tariff, input, engine, options = {}) {
+  checkLanguageAndMarket(input);
+  if (!Object.hasOwn(tariff.document.products, input.product)) throw new EvaluationError(`unknown product '${input.product}'`);
+  const stage = input.stage ?? 'quote';
+  if (stage !== 'quote' && stage !== 'order') throw new EvaluationError("stage is 'quote' or 'order'");
+  const quantity = quantityOf(input.quantity, 'quantity');
+  const doc = tariff.document;
+  const ctx = makeCtx(tariff, engine, input.language ?? defaultLanguage(tariff), input.market, stage);
+  // the restrictions of the dealer conditions (section 13.3), read once for the whole evaluation (instances included)
+  try {
+    ctx.restrictions = prepareRestrictions(tariff, options.conditions, { date: options.date, market: ctx.market, language: ctx.lang });
+  } catch (e) {
+    throw new EvaluationError(e.message);
+  }
   const item = new Item(ctx, input.product, input, null, new Map(), quantity);
   item.run();
   return {
-    oqf: doc.oqf,
-    tariff: { id: doc.tariff.id, version: doc.tariff.version },
-    ...(ctx.market !== null ? { market: ctx.market } : {}),
-    ...item.result,
+    item,
+    result: {
+      oqf: doc.oqf,
+      tariff: { id: doc.tariff.id, version: doc.tariff.version },
+      ...(ctx.market !== null ? { market: ctx.market } : {}),
+      ...item.result,
+    },
   };
 }
 
@@ -225,6 +262,13 @@ class Item {
     return this.performanceMap?.get(id)?.value ?? null;
   }
 
+  /** `item.product` and `item.total` (section 9.9): what a basket aggregate reads of an item, once the item is evaluated. */
+  itemValue(member) {
+    if (member === 'product') return this.productId;
+    if (member === 'total') return this.total ?? null;
+    return null;
+  }
+
   selectedValue(name) {
     if (this.hiddenFromChild(name)) return null;
     return this.propById.get(name)?.state?.selected ?? null;
@@ -259,7 +303,7 @@ class Item {
     const comp = this.compById.get(cid);
     if (!comp || !this.cond(comp.visibleWhen, true, this.compScope(comp)) || this.marketEffectOf(this.compSource(comp))?.mode === 'hide') return 0;
     if (comp.presentWhen !== undefined) return this.cond(comp.presentWhen, false, this.compScope(comp)) ? 1 : 0;
-    return Math.min(this.userInstances(comp).length, comp.max ?? 1);
+    return Math.min(this.userInstances(comp).length, maxOf(comp));
   }
 
   /** Evaluate a condition member: true only when the value is `true`. */
@@ -351,6 +395,14 @@ class Item {
   expandOf(obj, member, scope = this) {
     const k = this.keyOf(obj);
     return this.expand(obj[member], k === undefined ? undefined : `${k}.${member}`, scope);
+  }
+
+  // ---- restrictions of the dealer conditions (section 13.3)
+  /** The message `restricted` of a restriction `r` about `what` (an error for `hide` and `block`, a warning for `warn`), on `on`. */
+  restrictionMessage(r, what, on) {
+    const warn = r.mode === 'warn';
+    const text = r.text ?? (warn ? `${what} needs attention: see the conditions of the dealer.` : `${what} is not available: excluded by the conditions of the dealer.`);
+    return { code: 'restricted', severity: warn ? 'warning' : 'error', ...(on ? { on } : {}), restriction: r.restriction, mode: r.mode, by: r.by, ...(r.reason !== undefined ? { reason: r.reason } : {}), text };
   }
 
   // ---- markets (sections 2.7 and 3)
@@ -446,7 +498,7 @@ class Item {
       this.compMeta.set(comp.id, { visible: true, tariffDecided: true });
     } else {
       const accepted = this.userInstances(comp);
-      const max = comp.max ?? 1;
+      const max = maxOf(comp);
       this.compMeta.set(comp.id, { visible: true, given: accepted.length, min: comp.min ?? 0, max });
       list = accepted.slice(0, max);
     }
@@ -582,7 +634,16 @@ class Item {
   /** State of one property for the current values (section 11.3). */
   computeState(ps) {
     const pr = ps.def;
-    const st = { visible: false, value: null, origin: 'hidden', allowed: null, selected: null, bindingRejected: false, rejectedInput: false };
+    const st = { visible: false, value: null, origin: 'hidden', allowed: null, selected: null, bindingRejected: false, rejectedInput: false, restricted: null, restrictions: null };
+    // a restriction of the property itself (section 13.3): `hide` takes it away as if it were not visible, `block` keeps its default
+    // and refuses any input; `warn` changes nothing here and flags an input
+    const R = this.ctx.restrictions;
+    const own = R ? R.property(this.productId, pr.id) : null;
+    if (own?.mode === 'hide') {
+      if (ps.hasInput) st.restricted = own; // forced: refused with the message `restricted`
+      if (pr.type === 'choice') st.allowed = [];
+      return st;
+    }
     if (!this.cond(pr.visibleWhen, true)) {
       if (pr.type === 'choice') st.allowed = [];
       return st;
@@ -593,10 +654,27 @@ class Item {
     if (pr.type === 'choice') {
       values = choiceValues(this.ctx.tariff, pr);
       // a value restricted to other markets with the mode `hide` is not allowed (section 3); `block` and `warn` keep it and say so when it is selected
-      const allowed = values.filter((cv) => this.cond(cv.allowedWhen, true, this.withRow(cv.row)) && this.marketEffectOf(cv)?.mode !== 'hide');
+      let allowed = values.filter((cv) => this.cond(cv.allowedWhen, true, this.withRow(cv.row)) && this.marketEffectOf(cv)?.mode !== 'hide');
+      if (R) {
+        // restricted values (section 13.3): `hide` and `block` are not allowed, so no default and no input selects them; every restricted
+        // value is listed in `restrictions` with its mode and reason: a program greys out `block`, flags `warn` and leaves out `hide`
+        const byValue = new Map();
+        for (const cv of values) {
+          const r = R.value(this.productId, pr.id, cv.id);
+          if (r) byValue.set(cv.id, r);
+        }
+        if (byValue.size) {
+          allowed = allowed.filter((cv) => !['hide', 'block'].includes(byValue.get(cv.id)?.mode));
+          const shown = values.filter((cv) => byValue.has(cv.id)).map((cv) => ({ value: cv.id, ...byValue.get(cv.id) }));
+          if (shown.length) st.restrictions = shown;
+          st.byValue = byValue;
+        }
+      }
       allowedIds = allowed.map((cv) => cv.id);
       st.allowed = allowedIds;
     }
+    if (own) st.restrictions = [own, ...(st.restrictions ?? [])]; // `block` or `warn` of the property itself, first
+    const forced = own?.mode === 'block' && ps.hasInput; // an input for a blocked property is refused: it keeps the value it has without input
     const bound = ps.bound;
     if (bound?.locked) {
       if (ps.hasInput) st.rejectedInput = true;
@@ -612,11 +690,13 @@ class Item {
         st.origin = 'none';
         st.value = none;
       }
-    } else if (ps.hasInput && (pr.type !== 'choice' || ps.input === null || allowedIds.includes(ps.input))) {
+    } else if (!forced && ps.hasInput && (pr.type !== 'choice' || ps.input === null || allowedIds.includes(ps.input))) {
       st.value = ps.input;
       st.origin = 'input';
     } else {
-      if (ps.hasInput) st.rejectedInput = true; // a choice value that is not allowed
+      if (ps.hasInput) st.rejectedInput = true; // a choice value that is not allowed, or an input for a blocked property
+      if (forced) st.restricted = own;
+      else if (ps.hasInput && typeof ps.input === 'string' && ['hide', 'block'].includes(st.byValue?.get(ps.input)?.mode)) st.restricted = { value: ps.input, ...st.byValue.get(ps.input) };
       const d = this.defaultValue(ps, allowedIds);
       if (d.has) {
         st.value = d.value;
@@ -726,11 +806,28 @@ class Item {
       msgs.push(m);
       if (pe.mode === 'hide') this.hidden = true; // blocked, and flagged so that a program can skip it
     }
+    // a restriction of the product by the dealer conditions (section 13.3): `hide` and `block` make the item `blocked`, `warn` flags it
+    const rp = ctx.restrictions ? ctx.restrictions.product(this.productId) : null;
+    if (rp) {
+      msgs.push(this.restrictionMessage(rp, `The product '${this.tr(this.def.product, 'label', this.productId)}'`, undefined));
+      if (rp.mode === 'hide') this.hidden = true;
+    }
     for (const ps of this.props) {
       const st = ps.state;
-      if (!st.visible) continue;
       const pr = ps.def;
       const name = this.tr(pr, 'label', pr.id);
+      // a restricted property or value that the input forces (section 13.3): refused, with a message that says why
+      if (st.restricted) {
+        const cv = st.restricted.value !== undefined ? choiceValues(ctx.tariff, pr).find((x) => x.id === st.restricted.value) : null;
+        msgs.push(this.restrictionMessage(st.restricted, cv ? `The value '${this.valueLabel(pr, cv)}' of '${name}'` : `'${name}'`, pr.id));
+        if (!st.visible && ps.hasInput) this.rejected.push({ property: pr.id, value: ps.rawInput });
+      }
+      if (!st.visible) continue;
+      // `warn` (section 13.3): the value or the input is accepted, with a warning
+      const wv = st.selected ? st.byValue?.get(st.selected.cv.id) : null;
+      if (wv?.mode === 'warn') msgs.push(this.restrictionMessage(wv, `The value '${this.valueLabel(pr, st.selected.cv)}' of '${name}'`, pr.id));
+      const wp = st.restrictions?.[0];
+      if (wp && wp.value === undefined && wp.mode === 'warn' && ps.hasInput) msgs.push(this.restrictionMessage(wp, `'${name}'`, pr.id));
       if (st.bindingRejected) error('binding-rejected', pr.id, `The value given to '${name}' by the parent is not acceptable.`);
       const required = typeof pr.required === 'boolean' ? pr.required : this.cond(pr.required, false);
       if (required && st.value === null && (ctx.stage === 'order' || pr.stage !== 'order')) error('required', pr.id, `'${name}' is required.`);
@@ -744,7 +841,7 @@ class Item {
     for (const comp of this.def.components) {
       const meta = this.compMeta.get(comp.id);
       if (meta && meta.visible && !meta.tariffDecided && (meta.given < meta.min || meta.given > meta.max)) {
-        error('component-count', comp.id, `'${this.tr(comp, 'label', comp.id)}': ${meta.given} instance(s), expected ${meta.min} to ${meta.max}.`);
+        error('component-count', comp.id, `'${this.tr(comp, 'label', comp.id)}': ${meta.given} instance(s), expected ${meta.max === Infinity ? `at least ${meta.min}` : `${meta.min} to ${meta.max}`}.`);
       }
     }
     for (const r of this.def.rules) {
@@ -775,9 +872,10 @@ class Item {
       properties: this.props.map((ps) => {
         const o = { id: ps.id, visible: ps.state.visible, value: valueToJson(ps.state.value), origin: ps.state.origin };
         if (ps.def.type === 'choice') o.allowed = ps.state.allowed;
+        if (ps.state.restrictions && ps.state.visible) o.restrictions = ps.state.restrictions; // section 13.3: what is greyed out or flagged, and why
         return o;
       }),
-      components: this.def.components.map((c) => ({ id: c.id, ...(c.position !== undefined ? { of: c.of, position: c.position } : {}), instances: (this.instMap.get(c.id) ?? []).map((ch) => ch.result) })),
+      components: this.def.components.map((c) => ({ id: c.id, ...(c.position !== undefined ? { of: c.of, position: c.position } : {}), ...(c.assembly !== undefined ? { assembly: c.assembly } : {}), instances: (this.instMap.get(c.id) ?? []).map((ch) => ch.result) })),
       messages: msgs,
       lines: this.lines.map((l) => ({ ...l, amount: l.amount.toFixed(dec) })),
       unitTotal: money(this.unitTotal),
@@ -785,6 +883,8 @@ class Item {
     };
     // eco-contribution per scheme, outside unitTotal and total (section 9.7); measures (section 4.4)
     if (ecoList.length) this.result.eco = ecoList.map((e) => ({ scheme: e.scheme, ...(e.taxCategory !== undefined ? { taxCategory: e.taxCategory } : {}), unitAmount: money(e.unitAmount), total: money(e.total) }));
+    // the entry path (section 5.7), present only for a product that has steps
+    if (this.def.steps.length) this.result.steps = this.stepList();
     if (this.measureList.length) this.result.measures = this.measureList.map((m) => ({ id: m.id, unit: m.unit, value: valueToJson(m.value), total: valueToJson(m.total) }));
     // performances (section 4.5) and certifications (section 4.6) of the item itself, present only when there is an entry
     if (this.performanceList.length) this.result.performances = this.performanceList.map((p) => ({ id: p.id, value: valueToJson(p.value), ...p.members }));
@@ -793,6 +893,21 @@ class Item {
     if (this.def.visual !== undefined) this.result.visual = this.visualRoot(this.def.visual);
     this.result.ignored = this.ignored;
     this.result.rejected = this.rejected;
+  }
+
+  /**
+   * `steps` of the result (section 5.7): a step is complete when no visible property of its groups is required and empty
+   * (the same test as the `required` message: an order-stage property counts only at the order stage).
+   */
+  stepList() {
+    const open = new Set();
+    for (const ps of this.props) {
+      const st = ps.state;
+      if (!st.visible || st.value !== null || ps.def.group === undefined) continue;
+      const required = typeof ps.def.required === 'boolean' ? ps.def.required : this.cond(ps.def.required, false);
+      if (required && (this.ctx.stage === 'order' || ps.def.stage !== 'order')) open.add(ps.def.group);
+    }
+    return this.def.steps.map((s) => ({ id: s.id, complete: !(s.groups ?? []).some((g) => open.has(g)) }));
   }
 
   /**
@@ -992,60 +1107,111 @@ class Item {
 
   /** Amount (not yet rounded) of a price member (section 9.2), or null. */
   price(member, scope, line, items) {
-    let raw;
-    const ev = (m) => (m === undefined ? undefined : this.ctx.ev(m, scope));
-    if (isObj(member) && PRICE_KEYS.some((k) => Object.hasOwn(member, k))) {
-      if (Object.hasOwn(member, 'onRequest')) return null; // no amount (the caller reports price-on-request)
-      if (Object.hasOwn(member, 'amount')) raw = num(ev(member.amount));
-      else if (Object.hasOwn(member, 'rate')) raw = this.rateAmount(member, ev);
-      else if (Object.hasOwn(member, 'percent')) raw = this.percentAmount(member, ev, line, items);
-      else {
-        const t = this.tables[member.grid];
-        raw = t ? this.ctx.gridCell(t, member.at.map((a) => ev(a))) : null;
-      }
-      if (member.minAmount !== undefined && raw !== null) {
-        const m = num(ev(member.minAmount));
-        raw = m === null ? null : raw.lt(m) ? m : raw;
-      }
-    } else raw = num(ev(member));
-    return raw;
-  }
-
-  rateAmount(member, ev) {
-    const r = num(ev(member.rate));
-    let q = num(ev(member.quantity));
-    if (r === null || q === null) return null;
-    if (member.quantityStep !== undefined) {
-      const s = num(ev(member.quantityStep));
-      if (s === null || s.sign <= 0) return null;
-      q = q.round(s, 'up');
-    }
-    if (member.minQuantity !== undefined) {
-      const m = num(ev(member.minQuantity));
-      if (m === null) return null;
-      if (m.gt(q)) q = m;
-    }
-    return r.mul(q);
-  }
-
-  percentAmount(member, ev, line, items) {
-    const p = num(ev(member.percent));
-    if (p === null) return null;
-    const of = member.of;
-    let refs;
-    // an eco line is never part of a percent base (section 9.2)
-    const notEco = items.filter((l) => l.kind !== 'eco');
-    if (of === 'base') refs = notEco.filter((l) => l.kind === 'base');
-    else if (of === 'previous') refs = notEco.filter((l) => l.idx < line.idx);
-    else if (of === 'lower') refs = notEco.filter((l) => l.level < line.level);
-    else refs = notEco.filter((l) => of.includes(l.id));
-    if (refs.some((l) => l.level > line.level)) return null; // not yet computed: lines are computed by increasing level (section 9.3)
-    let sum = new Decimal(0n);
-    for (const l of refs) {
-      if (l.amount === null || l.amount === undefined) return null; // a line it refers to is unavailable
-      sum = sum.add(l.amount);
-    }
-    const f = p.div(HUNDRED);
-    return f === null ? null : f.mul(sum);
+    return priceAmount(this.ctx, this.tables, member, scope, line, items);
   }
 }
+
+/**
+ * Amount (not yet rounded) of a price member (section 9.2), or null. `items` are the lines of the same list (an item's, or a basket's):
+ * `{ idx, kind, level, id, amount }`; `scope` is where the expressions are read.
+ */
+export function priceAmount(ctx, tables, member, scope, line, items) {
+  let raw;
+  const ev = (m) => (m === undefined ? undefined : ctx.ev(m, scope));
+  if (isObj(member) && PRICE_KEYS.some((k) => Object.hasOwn(member, k))) {
+    if (Object.hasOwn(member, 'onRequest')) return null; // no amount (the caller reports price-on-request)
+    if (Object.hasOwn(member, 'amount')) raw = num(ev(member.amount));
+    else if (Object.hasOwn(member, 'rate')) raw = rateAmount(member, ev);
+    else if (Object.hasOwn(member, 'percent')) raw = percentAmount(member, ev, line, items);
+    else {
+      const t = tables[member.grid];
+      raw = t ? ctx.gridCell(t, member.at.map((a) => ev(a))) : null;
+    }
+    if (member.minAmount !== undefined && raw !== null) {
+      const m = num(ev(member.minAmount));
+      raw = m === null ? null : raw.lt(m) ? m : raw;
+    }
+  } else raw = num(ev(member));
+  return raw;
+}
+
+function rateAmount(member, ev) {
+  const r = num(ev(member.rate));
+  let q = num(ev(member.quantity));
+  if (r === null || q === null) return null;
+  if (member.quantityStep !== undefined) {
+    const s = num(ev(member.quantityStep));
+    if (s === null || s.sign <= 0) return null;
+    q = q.round(s, 'up');
+  }
+  if (member.minQuantity !== undefined) {
+    const m = num(ev(member.minQuantity));
+    if (m === null) return null;
+    if (m.gt(q)) q = m;
+  }
+  return r.mul(q);
+}
+
+function percentAmount(member, ev, line, items) {
+  const p = num(ev(member.percent));
+  if (p === null) return null;
+  const of = member.of;
+  let refs;
+  // an eco line is never part of a percent base (section 9.2)
+  const notEco = items.filter((l) => l.kind !== 'eco');
+  if (of === 'base') refs = notEco.filter((l) => l.kind === 'base');
+  else if (of === 'previous') refs = notEco.filter((l) => l.idx < line.idx);
+  else if (of === 'lower') refs = notEco.filter((l) => l.level < line.level);
+  else refs = notEco.filter((l) => of.includes(l.id));
+  if (refs.some((l) => l.level > line.level)) return null; // not yet computed: lines are computed by increasing level (section 9.3)
+  let sum = new Decimal(0n);
+  for (const l of refs) {
+    if (l.amount === null || l.amount === undefined) return null; // a line it refers to is unavailable
+    sum = sum.add(l.amount);
+  }
+  const f = p.div(HUNDRED);
+  return f === null ? null : f.mul(sum);
+}
+
+/**
+ * The scope in which the lines and the rules of a basket are read (section 9.9). It has no property and no product: its names are
+ * `market` and the aggregates over `items`, whose expression is read in the scope of each item (an `Item`, already evaluated).
+ * The texts are found as for an item (the same methods).
+ */
+export class BasketScope {
+  /** @param {object} ctx @param {Item[]} items the evaluated items, in the order of the input */
+  constructor(ctx, items) {
+    this.ctx = ctx;
+    this.tables = ctx.tables;
+    this.items = items;
+    this.def = { bases: new Map() }; // `keyOf` looks for components with positions here: there are none
+    this.parent = null;
+    this.row = null;
+  }
+
+  kindOf(name) {
+    return name === 'items' ? 'component' : name === 'market' ? 'market' : null;
+  }
+
+  get(name) {
+    return name === 'market' ? this.ctx.market : null;
+  }
+
+  countOf(name) {
+    return name === 'items' ? this.items.length : 0;
+  }
+
+  allInstances(name) {
+    return name === 'items' ? this.items : [];
+  }
+
+  /** `items.<name>` reads nothing (a name of an item is read through an aggregate, section 9.9). */
+  instances() {
+    return [];
+  }
+
+  selectedValue() {
+    return null;
+  }
+}
+for (const m of ['keyOf', 'resolved', 'text', 'tr', 'expand', 'expandOf', 'cond']) BasketScope.prototype[m] = Item.prototype[m];

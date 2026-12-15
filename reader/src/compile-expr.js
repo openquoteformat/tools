@@ -12,7 +12,7 @@ import { findRow } from './tables.js';
 const isNumber = (x) => x instanceof Decimal;
 
 /** Names `resolvePath` gives a special meaning to: a path that starts with one of them goes through the general resolver. */
-const SPECIAL = new Set(['parent', 'row', 'position', 'index', 'measure', 'performance']);
+const SPECIAL = new Set(['parent', 'row', 'position', 'index', 'measure', 'performance', 'item']);
 
 /** The name of a bare-name argument (table, column, component), else null. */
 function bareName(node) {

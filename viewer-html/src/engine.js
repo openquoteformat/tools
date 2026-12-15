@@ -38,6 +38,6 @@ export async function openPackage(files, { onProgress = () => {}, checkHashes = 
   const byLanguage = new Map(); // built on the first search of a language
   const searchIndex = (language) => { if (!byLanguage.has(language)) byLanguage.set(language, buildSearchIndex(tariff, language)); return byLanguage.get(language); };
   onProgress('ready', 1);
-  const evaluate = compiled ? (_t, input, o) => compiled.evaluate(input, o) : (t, input) => interpret(t, input);
+  const evaluate = compiled ? (_t, input, o) => compiled.evaluate(input, o) : (t, input, o) => interpret(t, input, o); // `o`: catalogues, and the conditions with the date (restrictions, section 13.3)
   return { pkg, summary, engine: { tariff, compiled: !!compiled, evaluate }, searchIndex, timings };
 }

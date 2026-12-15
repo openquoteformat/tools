@@ -330,3 +330,11 @@ test('the page script has the language and market fields', async () => {
   const src = await (await fetch(`http://127.0.0.1:${pergola.port}/app.js`)).text();
   for (const word of ['tagInput', 'languageNote', 'marketTag']) assert.ok(src.includes(word), word);
 });
+
+test('the form carries the assembly of a component (integrated shutter of the window example), null when the tariff does not state it', async () => {
+  const v = await start(join(examples, 'window/tariff.json'));
+  const form = (await v.call('POST', '/api/eval', { input: { product: 'pvc_1' } })).json.form;
+  assert.equal(form.components.find((c) => c.id === 'shutter').assembly, 'integrated');
+  const none = (await pergola.call('POST', '/api/eval', { input: { product: 'bioclim_px' } })).json.form;
+  assert.equal(none.components.find((c) => c.id === 'left_screen').assembly, null);
+});

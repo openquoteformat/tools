@@ -19,11 +19,14 @@ export function loadTariff(pathOrObject, options) {
 
 export { validateTariff } from './validate.js';
 export { evaluate } from './evaluate.js';
+export { evaluateBasket } from './basket.js';
 export { applyConditions } from './conditions.js';
+export { validateConditions, prepareRestrictions } from './restrictions.js'; // section 13.3: the restrictions of the dealer conditions
+export { validateAgreement, matchCodes, codeDigest, normalizeCode } from './agreements.js';
 export { runCases } from './conformance.js';
 export { computeVerdict } from './verdict.js';
 export { parseBenchTable, runBench } from './bench.js';
-export { checkOrder, compareResults } from './order.js';
+export { checkOrder, compareResults, compareBasket } from './order.js';
 export { describe } from './describe.js';
 export { effectiveDefinition, choiceValues, labelText, labelResolved } from './definition.js';
 export { tagProblem, isLocaleTag, countryProblem, fallbackChain, truncateTag, Catalogues } from './i18n.js';

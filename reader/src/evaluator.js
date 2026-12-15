@@ -14,6 +14,7 @@
 //   countOf(name)             number of instances of a component
 //   measureValue(id)          unit value of a measure of the item (section 4.4), a number or null
 //   performanceValue(id)      value of a performance of the item (section 4.5), a number, a text or null
+//   itemValue(member)         `item.product` (a text) or `item.total` (a number or null) of an item read by a basket aggregate (section 9.9)
 
 import { Decimal, ONE } from './decimal.js';
 import { findRow, gridCell, rowCell } from './tables.js';
@@ -66,6 +67,7 @@ export function resolvePath(segs, scope) {
     }
     if ((name === 'position' || name === 'index') && typeof sc.special === 'function') return last ? sc.special(name) : null;
     if (name === 'measure') return !last && i + 2 === segs.length && typeof sc.measureValue === 'function' ? sc.measureValue(segs[i + 1]) : null; // measure.<id> (section 4.4)
+    if (name === 'item') return !last && i + 2 === segs.length && typeof sc.itemValue === 'function' ? sc.itemValue(segs[i + 1]) : null; // item.product, item.total (basket aggregates, section 9.9)
     if (name === 'performance') return !last && i + 2 === segs.length && typeof sc.performanceValue === 'function' ? sc.performanceValue(segs[i + 1]) : null; // performance.<id> (section 4.5)
     const kind = sc.kindOf(name);
     if (kind === 'component') {

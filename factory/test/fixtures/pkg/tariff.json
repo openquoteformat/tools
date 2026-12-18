@@ -1,0 +1,85 @@
+{
+  "oqf": "0.3",
+  "tariff": {
+    "id": "demo_factory",
+    "version": "2026.1",
+    "label": { "en": "Factory test tariff (fictitious)" },
+    "currency": "EUR",
+    "defaultLanguage": "en",
+    "languages": ["en", "fr"],
+    "defaultDiscountCode": "std"
+  },
+  "supplier": { "id": "demo", "name": "Demo supplier (fictitious)" },
+  "discountCodes": [{ "id": "std" }],
+  "ranges": [
+    { "id": "all", "label": { "en": "All", "fr": "Tout" },
+      "ranges": [
+        { "id": "windows", "label": { "en": "Windows", "fr": "Fenêtres" }, "display": "list", "products": ["win_reno"] },
+        { "id": "doors", "label": { "en": "Doors", "fr": "Portes" }, "display": "list", "products": ["door_entry"] },
+        { "id": "shutters", "label": { "en": "Shutters", "fr": "Volets" }, "display": "list", "products": ["shutter_roller", "motor_basic"] },
+        { "id": "others", "label": { "en": "Others", "fr": "Autres" }, "display": "list", "products": ["pergola", "gate"] }
+      ] }
+  ],
+  "products": {
+    "win_reno": {
+      "label": { "en": "Renovation window", "fr": "Fenêtre rénovation" },
+      "properties": [
+        { "id": "width", "type": "number", "label": { "en": "Width", "fr": "Largeur" }, "integer": true, "min": 500, "max": 3000, "default": 1200 },
+        { "id": "height", "type": "number", "label": { "en": "Height", "fr": "Hauteur" }, "integer": true, "min": 500, "max": 3000, "default": 1400 },
+        { "id": "colour", "type": "choice", "label": { "en": "Colour", "fr": "Couleur" }, "values": [
+          { "id": "white_9016", "label": { "en": "White", "fr": "Blanc" } },
+          { "id": "anthracite_7016", "label": { "en": "Anthracite", "fr": "Anthracite" } },
+          { "id": "special", "label": { "en": "Special RAL", "fr": "RAL spécial" } } ] },
+        { "id": "glass", "type": "choice", "label": { "en": "Glass", "fr": "Vitrage" }, "values": [
+          { "id": "dg_4_16_4", "label": { "en": "Double glazing 4/16/4", "fr": "Double vitrage 4/16/4" } },
+          { "id": "dg_acoustic_44_2", "label": { "en": "Acoustic glazing", "fr": "Vitrage acoustique" } },
+          { "id": "tg_4_12_4_12_4", "label": { "en": "Triple glazing", "fr": "Triple vitrage" } } ] },
+        { "id": "remark", "type": "text", "label": { "en": "Remark", "fr": "Remarque" } }
+      ],
+      "lines": [{ "id": "base", "kind": "base", "price": "100" }]
+    },
+    "door_entry": {
+      "label": { "en": "Entrance door", "fr": "Porte d'entrée" },
+      "properties": [
+        { "id": "width", "type": "number", "label": { "en": "Width", "fr": "Largeur" }, "integer": true, "min": 800, "max": 1100, "default": 900 },
+        { "id": "hand", "type": "choice", "label": { "en": "Hand", "fr": "Sens" }, "values": [
+          { "id": "left", "label": { "en": "Left", "fr": "Gauche" } }, { "id": "right", "label": { "en": "Right", "fr": "Droite" } } ] },
+        { "id": "fanlight", "type": "choice", "label": { "en": "Fanlight", "fr": "Imposte" }, "values": [
+          { "id": "none", "label": { "en": "None", "fr": "Aucune" } }, { "id": "yes", "label": { "en": "Yes", "fr": "Oui" } } ] },
+        { "id": "fanlight_height", "type": "number", "label": { "en": "Fanlight height", "fr": "Hauteur d'imposte" }, "integer": true, "min": 200, "max": 600, "default": 400, "visibleWhen": "fanlight == 'yes'" },
+        { "id": "lock", "type": "choice", "label": { "en": "Lock", "fr": "Serrure" }, "values": [
+          { "id": "multi_5", "label": { "en": "5-point lock", "fr": "Serrure 5 points" } }, { "id": "multi_3", "label": { "en": "3-point lock", "fr": "Serrure 3 points" } } ] },
+        { "id": "door_type", "type": "choice", "label": { "en": "Type", "fr": "Type" }, "values": [
+          { "id": "single", "label": { "en": "Single leaf", "fr": "Un vantail" } }, { "id": "double", "label": { "en": "Double leaf", "fr": "Deux vantaux" } } ] }
+      ],
+      "lines": [{ "id": "base", "kind": "base", "price": "300" }]
+    },
+    "shutter_roller": {
+      "label": { "en": "Roller shutter", "fr": "Volet roulant" },
+      "properties": [
+        { "id": "width", "type": "number", "label": { "en": "Width", "fr": "Largeur" }, "integer": true, "min": 600, "max": 3000, "default": 1000 }
+      ],
+      "components": [{ "id": "motor", "accepts": ["motor_basic"], "max": 1 }],
+      "lines": [{ "id": "base", "kind": "base", "price": "80" }]
+    },
+    "motor_basic": {
+      "label": { "en": "Basic motor", "fr": "Moteur de base" },
+      "properties": [
+        { "id": "torque", "type": "number", "label": { "en": "Torque", "fr": "Couple" }, "integer": true, "min": 5, "max": 50, "default": 10 },
+        { "id": "brand", "type": "choice", "label": { "en": "Brand", "fr": "Marque" }, "values": [
+          { "id": "acme", "label": { "en": "Acme", "fr": "Acme" } }, { "id": "zenith", "label": { "en": "Zenith", "fr": "Zénith" } } ] }
+      ],
+      "lines": [{ "id": "base", "kind": "base", "price": "50" }]
+    },
+    "pergola": {
+      "label": { "en": "Pergola", "fr": "Pergola" },
+      "properties": [{ "id": "width", "type": "number", "label": { "en": "Width", "fr": "Largeur" }, "integer": true, "min": 2000, "max": 8000, "default": 4000 }],
+      "lines": [{ "id": "base", "kind": "base", "price": "1000" }]
+    },
+    "gate": {
+      "label": { "en": "Gate", "fr": "Portail" },
+      "properties": [{ "id": "width", "type": "number", "label": { "en": "Width", "fr": "Largeur" }, "integer": true, "min": 2000, "max": 6000, "default": 3000 }],
+      "lines": [{ "id": "base", "kind": "base", "price": "900" }]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "design": "0.3",
+  "form": "pergola-sheet",
+  "title": { "en": "Large pergola" },
+  "header": [ [ { "slot": "ref", "caption": "Reference", "w": 80, "h": 9 } ] ],
+  "body": [ [ { "slot": "width", "caption": "Width (mm)", "w": 40 } ] ]
+}

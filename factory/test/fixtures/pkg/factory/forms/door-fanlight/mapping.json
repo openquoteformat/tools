@@ -1,0 +1,7 @@
+{
+  "form": "door-fanlight",
+  "slots": {
+    "ref": { "scope": "order", "type": "text", "from": { "order": "order.reference" } },
+    "fl_height": { "scope": "entry", "type": "number", "from": { "value": "fanlight_height" } }
+  }
+}

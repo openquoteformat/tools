@@ -28,6 +28,8 @@ export { checkCatalogue, textEntries, coverage, extractCatalogue } from './trans
 export { parseMessage, formatMessage, MessageSyntaxError } from './icu.js';
 export { listForMarket, productEffect } from './markets.js'; // definition helpers (labels, choice values) for UIs
 export { diffVisual, visualTree } from './visual-diff.js';
+export { evaluateExpression, expressionReferences } from './plain-expression.js'; // an expression in a plain scope, with no tariff (Part 4 planner)
+export { sha256HexSync } from './sha256.js';
 
 /** Loads a tariff from a parsed JSON object. @param {object} doc @param {{readInclude?: (rel: string) => any}} [options] */
 export function loadTariff(doc, options) {

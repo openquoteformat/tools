@@ -1,0 +1,4 @@
+{ "type": "rows", "id": "lock_code", "label": { "en": "Lock codes" },
+  "columns": [ { "id": "lock", "type": "text" }, { "id": "code", "type": "text" }, { "id": "label", "type": "text" } ],
+  "key": ["lock"],
+  "rows": [ ["multi_5", "S5", "5-point lock"], ["multi_3", "S3", "3-point lock"] ] }

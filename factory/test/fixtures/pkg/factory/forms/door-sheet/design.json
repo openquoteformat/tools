@@ -1,0 +1,15 @@
+{
+  "design": "0.3",
+  "form": "door-sheet",
+  "title": { "en": "Entrance door sheet" },
+  "style": { "fontSize": 8 },
+  "header": [ [ { "slot": "ref", "caption": "Reference", "w": 80, "h": 9 }, { "text": "Entrance door sheet", "h": 9 } ] ],
+  "body": [
+    [ { "slot": "mark", "caption": "Mark", "w": 60 }, { "slot": "qty", "caption": "Quantity", "w": 20 },
+      { "slot": "width", "caption": "Width (mm)", "w": 30 }, { "slot": "width_fab", "caption": "Manufacturing width (mm)" } ],
+    [ { "pick": "hand", "title": "Hand", "w": 90,
+        "values": [ { "value": "left", "label": "Left" }, { "value": "right", "label": "Right" } ] },
+      { "ticks": [ { "slot": "has_fanlight", "label": "Fanlight" } ], "title": "Options" } ],
+    [ { "slot": "lock", "caption": "Lock", "w": 40 }, { "slot": "pack", "caption": "Pack", "w": 40 }, { "slot": "barrel_ref", "caption": "Barrel reference" } ]
+  ]
+}

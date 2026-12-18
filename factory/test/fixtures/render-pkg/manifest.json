@@ -1,0 +1,68 @@
+{
+  "oqf": "0.3",
+  "tariff": {
+    "id": "demo_factory",
+    "version": "2026.1"
+  },
+  "modules": [
+    "factory"
+  ],
+  "files": [
+    {
+      "path": "factory/forms/door-card/main.liquid",
+      "sha256": "93dac1f880273201a558e078d8e5f5884577f3de69e04cb79bc95802bf0c41c4"
+    },
+    {
+      "path": "factory/forms/door-card/mapping.json",
+      "sha256": "3b5b619bddeae509e0da03835dfc27781fcbcaca7d9203a4ed6ae5e5a44f0842"
+    },
+    {
+      "path": "factory/forms/order-table/design.json",
+      "sha256": "204dc64be1b347052bf548bc46ca782aafa75fa2755b6a43389cd79d3a93001a"
+    },
+    {
+      "path": "factory/forms/order-table/mapping.json",
+      "sha256": "defacfb53e09d40e08ef9feec27ec31161bb2e756fbf385b27ab20527478d57c"
+    },
+    {
+      "path": "factory/images/fanlight.svg",
+      "sha256": "95c70fd8bb6d91bd2c8f3ae5619e5d25962e024c9134e7e1af37d1ca17c58cdd"
+    },
+    {
+      "path": "factory/images/hand-left.svg",
+      "sha256": "7751b103022173dbfa4a415049e0d8b6f4c3e9834f9a769be5c996798651a9ae"
+    },
+    {
+      "path": "factory/images/hand-right.svg",
+      "sha256": "ca987cb05a40c5cb0c375c6869dc3130e20bb22c026bf8a0bd159cb6f23312b1"
+    },
+    {
+      "path": "factory/manifest.json",
+      "sha256": "db282b9d0f6d5d074cf1ec4953a9dbcae2489fc97ff4a671f24f8645344e8346"
+    },
+    {
+      "path": "factory/tables/colour_code.json",
+      "sha256": "c233124f5227fc3ae41c70802ad8303e0ca8afc6a524972416ee5b611a656608"
+    },
+    {
+      "path": "factory/tables/glass_code.json",
+      "sha256": "24bc080bd404d860b3e74cdd58d65025ae139b60da6947a2a5b7d36a2164b2c1"
+    },
+    {
+      "path": "factory/tables/lock_code.json",
+      "sha256": "ab76c1272295580fdb211095361de369059210e275a86b61e644c668eaeec1cf"
+    },
+    {
+      "path": "factory/tables/pack_code.json",
+      "sha256": "e1f32e036ae6166beb9b0de3ee7af728cf4132e66acd978070bc5798ddb33bd9"
+    },
+    {
+      "path": "factory/tables/width_class.json",
+      "sha256": "b38bb7a1afccb371640579fcbb8ce8d518552b4f949a59254906f4cfb45e482f"
+    },
+    {
+      "path": "tariff.json",
+      "sha256": "3f98d5bd65b33dd4af002ca99f7b925fedf0fd857ff729370eda0ba83300ba61"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { PDFDocument, PDFName, PDFDict, PDFArray } from 'pdf-lib';
+import { loadPdf, createPdf, PDFName, PDFDict, PDFArray, PDFRef, PDFString, PDFHexString, PDFObjectCopier } from './pdfdoc.js';
 import { processFields } from './fields.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +25,13 @@ export function findChrome() {
 export const gotenbergUrl = (url) => url || process.env.GOTENBERG_URL || null;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Largest wait for one answer or one event of Chrome, in milliseconds (OQF_CDP_TIMEOUT overrides): a Chrome that stops answering fails the job instead of blocking it forever. */
+const CDP_TIMEOUT = Number(process.env.OQF_CDP_TIMEOUT) || 120000;
+/** `promise`, or an error `what did not answer` after `ms` (the timer never keeps the process alive). */
+const bounded = (promise, ms, what) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error(`${what}: no answer from Chrome after ${ms} ms`)), ms); t.unref?.();
+  promise.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+});
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 /** The vendored Paged.js: { file, sha256 } after checking the hash recorded in libs/libs.json; throws when missing or altered. */
@@ -70,8 +77,10 @@ async function withChrome(job) {
     await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
     let id = 0; const waiting = new Map(), listeners = [];
     ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } else listeners.forEach((l) => l(m)); });
-    const cmd = (method, params = {}) => new Promise((resolve, reject) => { const i = ++id; waiting.set(i, (m) => (m.error ? reject(new Error(`${method}: ${JSON.stringify(m.error)}`)) : resolve(m.result))); ws.send(JSON.stringify({ id: i, method, params })); });
-    const once = (event) => new Promise((r) => listeners.push((m) => { if (m.method === event) r(m); }));
+    // every command and every awaited event is bounded in time (CDP_TIMEOUT)
+    const cmd = (method, params = {}) => { const i = ++id; return bounded(new Promise((resolve, reject) => { waiting.set(i, (m) => (m.error ? reject(new Error(`${method}: ${JSON.stringify(m.error)}`)) : resolve(m.result))); ws.send(JSON.stringify({ id: i, method, params })); }), CDP_TIMEOUT, method).finally(() => waiting.delete(i)); };
+    // an event waited for but never reached (an earlier step failed) must not end the process as an unhandled rejection
+    const once = (event) => { const p = bounded(new Promise((r) => listeners.push((m) => { if (m.method === event) r(m); })), CDP_TIMEOUT, event); p.catch(() => {}); return p; };
     return await job(cmd, once);
   } finally { try { ws?.close(); } catch { /* closed */ } if (proc.exitCode === null) { const gone = new Promise((r) => proc.once('exit', r)); proc.kill(); await Promise.race([gone, sleep(1500)]); if (proc.exitCode === null) { proc.kill('SIGKILL'); await Promise.race([gone, sleep(3000)]); } }
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } // Chrome may still be writing its profile as it exits
@@ -150,11 +159,70 @@ export async function pdfGotenberg(html, out, { url } = {}) {
   if (!r.ok) throw new Error(`Gotenberg ${r.status}: ${(await r.text()).slice(0, 300)}`);
   fs.writeFileSync(out, Buffer.from(await r.arrayBuffer()));
 }
-/** Merges PDF files in order with pdf-lib (the same for every engine: series of different formats, then merge). */
+/**
+ * Merges PDF files in order (the same for every engine: series of different formats, then merge). Form fields are kept: the widgets travel with their pages
+ * (copyPages), their root fields are gathered in the merged AcroForm, and a field name already used by an earlier file is renamed `<name>__d<n>`;
+ * the calculation scripts of that file are rewritten to the new names, the calculation order (/CO) is concatenated file by file and /DR is carried over.
+ * @returns {Promise<{ renamed: { from: string, to: string }[] }>}
+ */
 export async function mergePdfs(files, out) {
-  const merged = await PDFDocument.create();
-  for (const f of files) { const d = await PDFDocument.load(fs.readFileSync(f)); for (const pg of await merged.copyPages(d, d.getPageIndices())) merged.addPage(pg); }
+  const merged = await createPdf(), renamed = [], used = new Set(), roots = [], order = [];
+  const T = PDFName.of('T'), PARENT = PDFName.of('Parent'), AA = PDFName.of('AA'), C = PDFName.of('C'), JS = PDFName.of('JS');
+  let dr = null; // merged /DR (default resources: fonts of the fields)
+  for (const f of files) {
+    const d = await loadPdf(fs.readFileSync(f)), pages = await merged.copyPages(d, d.getPageIndices());
+    const mine = []; // root fields of this file: { ref, dict, name }
+    for (const pg of pages) {
+      merged.addPage(pg);
+      const annots = pg.node.lookupMaybe(PDFName.of('Annots'), PDFArray); if (!annots) continue;
+      for (let k = 0; k < annots.size(); k++) {
+        let ref = annots.get(k), dict = annots.lookup(k, PDFDict);
+        if (dict.get(PDFName.of('Subtype')) !== PDFName.of('Widget')) continue; // a link or another annotation
+        while (dict.get(PARENT) instanceof PDFRef) { ref = dict.get(PARENT); dict = dict.lookup(PARENT, PDFDict); } // up to the root field
+        if (mine.some((x) => x.ref === ref)) continue;
+        mine.push({ ref, dict, name: dict.lookupMaybe(T, PDFString, PDFHexString)?.decodeText() });
+      }
+    }
+    // names are renamed against the earlier files only; `map` is old name -> new name for the scripts of this file
+    const map = new Map(), seenHere = new Set();
+    for (const x of mine) {
+      if (x.name === undefined) continue;
+      let name = x.name;
+      if (used.has(name)) { let n = 1; while (used.has(`${name}__d${n}`) || seenHere.has(`${name}__d${n}`)) n++; name = `${x.name}__d${n}`; x.dict.set(T, PDFHexString.fromText(name)); renamed.push({ from: x.name, to: name }); map.set(x.name, name); }
+      seenHere.add(name);
+    }
+    seenHere.forEach((n) => used.add(n));
+    // calculation scripts: v("qty") / getField("qty") follow the renamed fields of the same file
+    if (map.size) for (const x of mine) {
+      const c = x.dict.lookupMaybe(AA, PDFDict)?.lookupMaybe(C, PDFDict), js = c?.lookupMaybe(JS, PDFString, PDFHexString);
+      if (js) c.set(JS, PDFString.of(js.decodeText().replace(/\b(v|getField)\("([^"]*)"\)/g, (m, fn, id) => (map.has(id) ? `${fn}("${map.get(id)}")` : m))));
+    }
+    // /CO of this file: source entries are matched to the merged root fields by their original name
+    const src = d.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict), co = src?.lookupMaybe(PDFName.of('CO'), PDFArray);
+    if (co) for (let k = 0; k < co.size(); k++) {
+      const n = co.lookupMaybe(k, PDFDict)?.lookupMaybe(T, PDFString, PDFHexString)?.decodeText(), hit = mine.find((x) => x.name === n);
+      if (hit) order.push(hit.ref);
+    }
+    // /DR: the first file's resources, then the fonts the next files add
+    const sdr = src?.lookupMaybe(PDFName.of('DR'), PDFDict);
+    if (sdr) {
+      const copy = PDFObjectCopier.for(d.context, merged.context).copy(sdr);
+      if (!dr) dr = copy;
+      else {
+        const fonts = copy.lookupMaybe(PDFName.of('Font'), PDFDict), have = dr.lookupMaybe(PDFName.of('Font'), PDFDict);
+        if (fonts && !have) dr.set(PDFName.of('Font'), fonts);
+        else if (fonts) for (const [k, v] of fonts.entries()) if (!have.has(k)) have.set(k, v);
+      }
+    }
+    roots.push(...mine);
+  }
+  if (roots.length) {
+    const form = merged.getForm(); for (const { ref } of roots) form.acroForm.addField(ref);
+    if (order.length) form.acroForm.dict.set(PDFName.of('CO'), merged.context.obj(order));
+    if (dr) form.acroForm.dict.set(PDFName.of('DR'), dr);
+  }
   fs.writeFileSync(out, await merged.save());
+  return { renamed };
 }
 
 /**
@@ -190,7 +258,7 @@ export function assertPdfa(htmlFile) {
 // ---- pages of named destinations, two passes ---------------------------------------------------------------------------------
 /** Page of each named destination (HTML id) of a PDF: { id: page }. */
 export async function destinationPages(pdf) {
-  const doc = await PDFDocument.load(fs.readFileSync(pdf)), pages = doc.getPages().map((p) => p.ref), r = {};
+  const doc = await loadPdf(fs.readFileSync(pdf)), pages = doc.getPages().map((p) => p.ref), r = {};
   const dests = doc.catalog.get(PDFName.of('Dests'));
   if (dests) {
     const d = doc.context.lookup(dests, PDFDict);
@@ -224,7 +292,7 @@ export async function renderPdf(html, out, { engine = 'chrome', gotenberg, passe
   const pass1 = path.join(dir, '.pass1.pdf'), html2 = path.join(dir, '.pass2.html');
   await one(html, pass1);
   const pages = await destinationPages(pass1);
-  const total = (await PDFDocument.load(fs.readFileSync(pass1))).getPageCount();
+  const total = (await loadPdf(fs.readFileSync(pass1))).getPageCount();
   fs.writeFileSync(html2, src
     .replace(/(<a [^>]*href="#([\w-]+)"[^>]*>[\s\S]*?<\/a>)<span class="pg"><\/span>/g, (m, a, id) => `${a}<span class="pg">${pages[id] ?? '?'}</span>`)
     .replace(/(<a class="oqf-pgref" id="([\w-]+)" href="#[\w-]+">)\?(<\/a>)/g, (m, a, id, z) => `${a}${pages[id] ?? '?'}${z}`)

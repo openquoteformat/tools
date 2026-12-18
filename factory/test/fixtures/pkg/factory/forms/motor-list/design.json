@@ -1,0 +1,14 @@
+{
+  "design": "0.3",
+  "form": "motor-list",
+  "title": { "en": "Motors" },
+  "header": [ [ { "slot": "ref", "caption": "Reference", "w": 80, "h": 9 } ] ],
+  "columns": [
+    { "slot": "mark", "title": "Mark", "w": 40 },
+    { "slot": "qty", "title": "Quantity", "w": 14 },
+    { "slot": "torque", "title": "Torque", "w": 14 },
+    { "slot": "brand", "title": "Brand", "w": 24 },
+    { "slot": "shutter_width", "title": "Shutter width", "w": 24 }
+  ],
+  "footer": [ [ { "slot": "qty_total", "caption": "Total", "w": 30, "h": 9 }, { "slot": "brand_count", "caption": "Brands", "w": 30, "h": 9 } ] ]
+}

@@ -1,0 +1,402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/factory-mapping.schema.json",
+  "title": "OpenQuote Format 0.3 - factory mapping (the slots of a form)",
+  "description": "Part 4 section 4: forms/<id>/mapping.json. Checked by the schema: the shape of each slot and of its one source, the total slots. Checked by a validator (rules F5, F6, F12): that the form exists, that the names in expressions and keys resolve, that the tables and columns exist, that the template uses every slot.",
+  "type": "object",
+  "properties": {
+    "form": {
+      "$ref": "factory-manifest.schema.json#/$defs/id"
+    },
+    "slots": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "factory-manifest.schema.json#/$defs/slotId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/slot"
+      }
+    }
+  },
+  "required": [
+    "form",
+    "slots"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "slot": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "enum": [
+            "order",
+            "entry",
+            "total"
+          ]
+        },
+        "type": {
+          "enum": [
+            "text",
+            "number",
+            "check",
+            "choice"
+          ]
+        },
+        "label": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "from": {
+          "$ref": "#/$defs/source"
+        },
+        "merge": {
+          "enum": [
+            "identity",
+            "join",
+            "sum",
+            "first",
+            "ignore"
+          ]
+        },
+        "when": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "onMiss": {
+          "enum": [
+            "todo",
+            "empty",
+            "error",
+            "raw"
+          ]
+        },
+        "unused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scope",
+        "type",
+        "from"
+      ],
+      "allOf": [
+        {
+          "description": "A total slot is a sum or a count, and only a total slot is.",
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "total"
+              }
+            },
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "from": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "sum"
+                    ],
+                    "properties": {
+                      "sum": {}
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "required": [
+                      "count"
+                    ],
+                    "properties": {
+                      "count": {}
+                    },
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "else": {
+            "properties": {
+              "from": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "sum"
+                      ],
+                      "properties": {
+                        "sum": {}
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "required": [
+                        "count"
+                      ],
+                      "properties": {
+                        "count": {}
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "description": "A check source gives a boolean: the slot is of type check.",
+          "if": {
+            "properties": {
+              "from": {
+                "required": [
+                  "check"
+                ],
+                "properties": {
+                  "check": {}
+                },
+                "type": "object"
+              }
+            },
+            "type": "object",
+            "required": [
+              "from"
+            ]
+          },
+          "then": {
+            "properties": {
+              "type": {
+                "const": "check"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "description": "A slot of an order scope reads the order, a constant or a todo.",
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "order"
+              }
+            },
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "from": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "order"
+                    ],
+                    "properties": {
+                      "order": {}
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "required": [
+                      "const"
+                    ],
+                    "properties": {
+                      "const": {}
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "required": [
+                      "todo"
+                    ],
+                    "properties": {
+                      "todo": {}
+                    },
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          }
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "description": "Part 4 section 4.2: exactly one source.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "order": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$"
+            }
+          },
+          "required": [
+            "order"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "item": {
+              "enum": [
+                "mark",
+                "quantity",
+                "line",
+                "product",
+                "orderCode"
+              ]
+            }
+          },
+          "required": [
+            "item"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "tariff.schema.json#/$defs/identifier"
+            },
+            "as": {
+              "enum": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "table": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "key": {
+              "oneOf": [
+                {
+                  "$ref": "tariff.schema.json#/$defs/identifier"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "$ref": "tariff.schema.json#/$defs/identifier"
+                  }
+                }
+              ]
+            },
+            "column": {
+              "$ref": "tariff.schema.json#/$defs/identifier"
+            }
+          },
+          "required": [
+            "table",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "expr": {
+              "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+            }
+          },
+          "required": [
+            "expr"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "check": {
+              "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+            }
+          },
+          "required": [
+            "check"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "const": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            }
+          },
+          "required": [
+            "const"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "todo": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            }
+          },
+          "required": [
+            "todo"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sum": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "over": {
+              "enum": [
+                "form",
+                "sheet"
+              ]
+            }
+          },
+          "required": [
+            "sum"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "over": {
+              "enum": [
+                "form",
+                "sheet"
+              ]
+            }
+          },
+          "required": [
+            "count"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

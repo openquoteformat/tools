@@ -1,0 +1,25 @@
+{
+  "design": "0.3",
+  "form": "window-reno",
+  "title": { "en": "Order form, renovation windows" },
+  "paper": { "size": "A4", "orientation": "landscape", "margin": "10mm" },
+  "style": { "fontSize": 7, "ruleWidth": 0.3 },
+  "header": [
+    [ { "slot": "customer", "caption": "Customer", "w": 90, "h": 9 },
+      { "slot": "ref", "caption": "Reference", "w": 60, "h": 9 },
+      { "text": "Renovation windows: order form", "h": 9 } ]
+  ],
+  "rowHeight": 7,
+  "columns": [
+    { "slot": "mark", "n": 1, "title": "Mark", "w": 50 },
+    { "slot": "qty", "n": 2, "title": "Quantity", "w": 12 },
+    { "slot": "width", "n": 3, "title": "Width", "w": 16 },
+    { "slot": "height", "n": 4, "title": "Height", "w": 16 },
+    { "slot": "size", "n": 5, "title": "Size", "w": 12 },
+    { "slot": "colour", "n": 6, "title": "Colour", "w": 16 },
+    { "slot": "colour_name", "n": 7, "title": "Colour name", "w": 24 },
+    { "slot": "glass", "n": 8, "title": "Glass", "w": 16 },
+    { "slot": "ral", "n": 9, "title": "RAL", "w": 24 }
+  ],
+  "footer": [ [ { "slot": "qty_total", "caption": "Total quantity", "w": 40, "h": 9 } ] ]
+}

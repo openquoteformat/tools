@@ -19,6 +19,7 @@
 //   oqf bench <tariff> <prices.csv | cases.json> [...] [--tolerance n] [--json]
 //                                            (price bench: values in, expected supplier price out; ends with one BENCH line)
 //   oqf print build|pdf|check|preview|fields ...   (print chain: the optional package @openquoteformat/print, loaded only when asked)
+//   oqf factory plan|pdf|check|validate ...   (supplier order forms of Part 4: the optional package @openquoteformat/factory, loaded only when asked)
 
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,7 +40,8 @@ const USAGE = `usage:
   oqf order <tariff> <order.json>
   oqf verdict <tariff> [cases.json ...] [--json]
   oqf bench <tariff> <prices.csv | cases.json> [...] [--tolerance n] [--json]
-  oqf print build|pdf|check|preview|fields ...   (needs @openquoteformat/print; run \`oqf print\` for its help)`;
+  oqf print build|pdf|check|preview|fields ...   (needs @openquoteformat/print; run \`oqf print\` for its help)
+  oqf factory plan|pdf|check|validate ...   (needs @openquoteformat/factory; run \`oqf factory\` for its help)`;
 
 function readJsonFile(path) {
   try {
@@ -390,14 +392,15 @@ function usage() {
 }
 
 try {
-  if (process.argv[2] === 'print') {
+  if (process.argv[2] === 'print' || process.argv[2] === 'factory') {
     // lazy import: the reader stays free of dependencies; the print package is loaded only for this command
+    const which = process.argv[2];
     let cli;
-    try { cli = await import('@openquoteformat/print/cli'); } catch (e) {
+    try { cli = await import(`@openquoteformat/${which}/cli`); } catch (e) {
       if (e.code !== 'ERR_MODULE_NOT_FOUND' && e.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw e;
-      try { cli = await import(new URL('../../print/src/cli.js', import.meta.url).href); } catch (e2) {
+      try { cli = await import(new URL(`../../${which}/src/cli.js`, import.meta.url).href); } catch (e2) {
         if (e2.code !== 'ERR_MODULE_NOT_FOUND') throw e2;
-        console.error('oqf: the print commands need the package @openquoteformat/print (npm install @openquoteformat/print)');
+        console.error(`oqf: the ${which} commands need the package @openquoteformat/${which} (npm install @openquoteformat/${which})`);
         process.exit(2);
       }
     }

@@ -1,0 +1,346 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/print-manifest.schema.json",
+  "title": "OpenQuote Format 0.3 - print manifest",
+  "description": "Part 3 section 3: print/manifest.json. Checked by the schema: shapes, closed lists, paper tokens, relative paths. Checked by a validator (rules P6, P7, P8): unique model ids, at most one default, the default paper in formats, the target against the tariff, the rights against the functions called.",
+  "type": "object",
+  "properties": {
+    "print": {
+      "enum": ["0.2", "0.3"]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "version": {
+      "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+    },
+    "description": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "defaultLocale": {
+      "$ref": "tariff.schema.json#/$defs/languageTag"
+    },
+    "locales": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "tariff.schema.json#/$defs/languageTag"
+      }
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "tariff": {
+          "$ref": "tariff.schema.json#/$defs/key"
+        },
+        "versions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        }
+      },
+      "required": [
+        "tariff"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "page": {
+      "$ref": "#/$defs/page"
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/model"
+      }
+    },
+    "rights": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "tariff.read",
+          "price.compute",
+          "forms.fill",
+          "pdf.script"
+        ]
+      }
+    },
+    "libs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lib"
+      }
+    },
+    "media": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+    }
+  },
+  "required": [
+    "print",
+    "id",
+    "name",
+    "version",
+    "defaultLocale",
+    "target",
+    "models"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "paperToken": {
+      "description": "Part 3 section 8.1: a paper token.",
+      "type": "string",
+      "pattern": "^(A[0-6]|B[45]|Letter|Legal|Tabloid)(-(portrait|landscape))?$"
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+    },
+    "page": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "enum": [
+            "A0",
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "A5",
+            "A6",
+            "B4",
+            "B5",
+            "Letter",
+            "Legal",
+            "Tabloid"
+          ]
+        },
+        "orientation": {
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "margin": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt|px)$"
+        },
+        "formats": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/paperToken"
+          }
+        },
+        "named": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/paperToken"
+          }
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "label": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "enum": [
+                "price-list",
+                "product-sheet",
+                "catalogue",
+                "options-list",
+                "dense-list",
+                "presentation"
+              ]
+            },
+            {
+              "type": "string",
+              "pattern": "^x-"
+            }
+          ]
+        },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "tariff",
+              "range",
+              "product",
+              "options",
+              "selection"
+            ]
+          }
+        },
+        "default": {
+          "type": "boolean"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).*/$"
+        },
+        "settings": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+        },
+        "pages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+          }
+        },
+        "page": {
+          "$ref": "#/$defs/page"
+        },
+        "preview": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+        },
+        "rights": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "tariff.read",
+              "price.compute",
+              "forms.fill",
+              "pdf.script"
+            ]
+          }
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "path"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "template"
+          ],
+          "not": {
+            "required": [
+              "pages"
+            ],
+            "properties": {
+              "pages": {}
+            }
+          },
+          "properties": {
+            "template": {}
+          }
+        },
+        {
+          "required": [
+            "pages"
+          ],
+          "not": {
+            "required": [
+              "template"
+            ],
+            "properties": {
+              "template": {}
+            }
+          },
+          "properties": {
+            "pages": {}
+          }
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "lib": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "role": {
+          "enum": [
+            "template-engine",
+            "markdown",
+            "qrcode",
+            "pdf-forms",
+            "other"
+          ]
+        },
+        "version": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "license": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).+$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "version",
+        "license",
+        "path",
+        "sha256"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    }
+  }
+}

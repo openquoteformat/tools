@@ -1,0 +1,17 @@
+{
+  "form": "window-reno",
+  "slots": {
+    "customer": { "scope": "order", "type": "text", "label": { "en": "Customer" }, "from": { "order": "dealer.name" } },
+    "ref": { "scope": "order", "type": "text", "label": { "en": "Reference" }, "from": { "order": "order.reference" } },
+    "mark": { "scope": "entry", "type": "text", "label": { "en": "Mark" }, "from": { "item": "mark" }, "merge": "join" },
+    "qty": { "scope": "entry", "type": "number", "label": { "en": "Qty" }, "from": { "item": "quantity" }, "merge": "sum" },
+    "width": { "scope": "entry", "type": "number", "from": { "value": "width" } },
+    "height": { "scope": "entry", "type": "number", "from": { "value": "height" } },
+    "size": { "scope": "entry", "type": "text", "from": { "table": "width_class", "key": "width", "column": "size" }, "onMiss": "empty" },
+    "colour": { "scope": "entry", "type": "text", "from": { "table": "colour_code", "key": "colour", "column": "code" }, "onMiss": "todo" },
+    "colour_name": { "scope": "entry", "type": "text", "from": { "value": "colour", "as": "label" }, "merge": "ignore" },
+    "glass": { "scope": "entry", "type": "text", "from": { "table": "glass_code", "key": "glass", "column": "code" }, "onMiss": "todo" },
+    "ral": { "scope": "entry", "type": "text", "from": { "todo": "RAL to specify" }, "when": "colour == 'special'" },
+    "qty_total": { "scope": "total", "type": "number", "from": { "sum": "qty" } }
+  }
+}

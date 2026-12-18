@@ -1,0 +1,7 @@
+{
+  "form": "pergola-sheet",
+  "slots": {
+    "ref": { "scope": "order", "type": "text", "from": { "order": "order.reference" } },
+    "width": { "scope": "entry", "type": "number", "from": { "value": "width" } }
+  }
+}

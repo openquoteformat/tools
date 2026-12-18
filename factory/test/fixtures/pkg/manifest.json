@@ -1,0 +1,80 @@
+{
+  "oqf": "0.3",
+  "tariff": {
+    "id": "demo_factory",
+    "version": "2026.1"
+  },
+  "modules": [
+    "factory"
+  ],
+  "files": [
+    {
+      "path": "factory/forms/door-fanlight/main.liquid",
+      "sha256": "106d96a610afbe4a6e884df22f0dfa9eeaf786db89463b84d92b30dfb40b1742"
+    },
+    {
+      "path": "factory/forms/door-fanlight/mapping.json",
+      "sha256": "e158995735dbd75153b3d0155425d1d3419dbd8ac25533748e278f005aa02e0f"
+    },
+    {
+      "path": "factory/forms/door-sheet/design.json",
+      "sha256": "8c6e351c6aa4e0a6e86e3f6f6e16648564eef2c0906a02cc214cfefc68dfa4e1"
+    },
+    {
+      "path": "factory/forms/door-sheet/mapping.json",
+      "sha256": "0cb00007984bb7115579024c760f20d3a27aede071ac19cd7b0eac7c64e23970"
+    },
+    {
+      "path": "factory/forms/motor-list/design.json",
+      "sha256": "95ee5d48c4421cafaa066dadff535320009ac5f8854941cdad6534988aa24a4d"
+    },
+    {
+      "path": "factory/forms/motor-list/mapping.json",
+      "sha256": "84ce2d5a720659fd37ecb7744c0222e0163a2e01c630e3576242a4c745e9dfc7"
+    },
+    {
+      "path": "factory/forms/pergola-sheet/design.json",
+      "sha256": "57398ed18c77cfc612cccd42e0aa4ba9d80f49eafe558103953dad7ac7d027f5"
+    },
+    {
+      "path": "factory/forms/pergola-sheet/mapping.json",
+      "sha256": "e24b0e8d55ae0eeb4cf01cd1c302042789171e0294601fb887d34a03572d4e19"
+    },
+    {
+      "path": "factory/forms/window-reno/design.json",
+      "sha256": "27187b535b3f23e7b9d6d47a35880d56eb940fabf349b95531788cc19702fb65"
+    },
+    {
+      "path": "factory/forms/window-reno/mapping.json",
+      "sha256": "6deb20e010918ac0abb373d4e330fdeeed80225b067818c696452ac8eb70f214"
+    },
+    {
+      "path": "factory/manifest.json",
+      "sha256": "d168683d8d7573c6b947956e14b8d8ea4cf6548054825af7abafbd90c91f7a5b"
+    },
+    {
+      "path": "factory/tables/colour_code.json",
+      "sha256": "17cbb5ccb3472a26cbdca24a690824357f24bd08eac80ae74a7ece5a174cc824"
+    },
+    {
+      "path": "factory/tables/glass_code.json",
+      "sha256": "24bc080bd404d860b3e74cdd58d65025ae139b60da6947a2a5b7d36a2164b2c1"
+    },
+    {
+      "path": "factory/tables/lock_code.json",
+      "sha256": "ab76c1272295580fdb211095361de369059210e275a86b61e644c668eaeec1cf"
+    },
+    {
+      "path": "factory/tables/pack_code.json",
+      "sha256": "e1f32e036ae6166beb9b0de3ee7af728cf4132e66acd978070bc5798ddb33bd9"
+    },
+    {
+      "path": "factory/tables/width_class.json",
+      "sha256": "b38bb7a1afccb371640579fcbb8ce8d518552b4f949a59254906f4cfb45e482f"
+    },
+    {
+      "path": "tariff.json",
+      "sha256": "3f98d5bd65b33dd4af002ca99f7b925fedf0fd857ff729370eda0ba83300ba61"
+    }
+  ]
+}

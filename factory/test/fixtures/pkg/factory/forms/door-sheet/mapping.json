@@ -1,0 +1,15 @@
+{
+  "form": "door-sheet",
+  "slots": {
+    "ref": { "scope": "order", "type": "text", "from": { "order": "order.reference" } },
+    "mark": { "scope": "entry", "type": "text", "from": { "item": "mark" } },
+    "qty": { "scope": "entry", "type": "number", "from": { "item": "quantity" } },
+    "width": { "scope": "entry", "type": "number", "from": { "value": "width" } },
+    "width_fab": { "scope": "entry", "type": "number", "from": { "expr": "width - 10" } },
+    "hand": { "scope": "entry", "type": "choice", "from": { "value": "hand" } },
+    "has_fanlight": { "scope": "entry", "type": "check", "from": { "check": "fanlight == 'yes'" } },
+    "lock": { "scope": "entry", "type": "text", "from": { "table": "lock_code", "key": ["lock"], "column": "code" } },
+    "pack": { "scope": "entry", "type": "text", "from": { "table": "pack_code", "key": ["lock", "door_type"], "column": "code" } },
+    "barrel_ref": { "scope": "entry", "type": "text", "from": { "todo": "Barrel reference to specify" } }
+  }
+}

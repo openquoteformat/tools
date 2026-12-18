@@ -1,0 +1,75 @@
+/* factory.css: what the renderer of the forms of Part 4 supplies (section 8 and 9). Written after oqf-print.css, before the theme and the sheets of the form.
+   The classes are those of the CSS contract: oqf-slot, oqf-slot--todo, oqf-tick, oqf-pick, oqf-rows, oqf-row, oqf-row--blank, oqf-codes, oqf-codes__item.
+   A form is a paper form: fine rules (--oqf-rule, 0.3 pt), small type (7 pt), fields with no frame and no background (the printed rules are the only lines). */
+:where(:root) { --oqf-todo-bg: #fff1a8; --oqf-error-bg: #f9cdc8; --oqf-rule: 0.3pt; --oqf-ink: #000; }
+html, body { margin: 0; padding: 0; }
+body { font-family: var(--oqf-font, "Helvetica Neue", Helvetica, Arial, sans-serif); color: var(--oqf-ink); font-size: 7pt; line-height: 1.3; }
+.oqf-page { position: relative; box-sizing: border-box; }
+.oqf-pageno { position: absolute; right: 0; bottom: 0; font-size: 6pt; color: #555; }
+.oqf-title { font-weight: 700; white-space: nowrap; overflow: hidden; }
+.oqf-section { box-sizing: border-box; position: relative; }
+
+/* rows of blocks (9.3 point 2): a block is a rectangle with a border of the rule width */
+.oqf-rows-of-blocks { display: flex; flex-direction: column; }
+.oqf-row-of-blocks { display: flex; align-items: stretch; }
+.oqf-block { box-sizing: border-box; flex: none; overflow: hidden; border: var(--oqf-rule) solid var(--oqf-ink); position: relative; }
+.oqf-caption { white-space: nowrap; overflow: hidden; padding: 0 .4mm; font-size: inherit; }
+.oqf-block__body { padding-left: .8mm; box-sizing: border-box; }
+.oqf-block__body > .oqf-field { display: block; }
+.oqf-text { padding: .3mm .6mm; }
+.oqf-boxes { display: flex; align-items: center; padding: 0 .6mm; box-sizing: border-box; }
+.oqf-box { flex: none; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
+
+/* the fields: no frame, no background; the value is written by the PDF field in print (the text of the HTML input stays invisible there) */
+.oqf-slot input, .oqf-slot textarea { border: 0; padding: 0 .5mm; margin: 0; background: transparent; font: inherit; color: inherit; outline: 0; resize: none; box-sizing: border-box; }
+.oqf-slot--todo { background: var(--oqf-todo-bg); }
+.oqf-slot--error { background: var(--oqf-error-bg); outline: .3mm solid #b3261e; }
+.oqf-slot__flag { position: absolute; top: 0; right: .4mm; color: #b3261e; font-size: 7pt; line-height: 1; }
+@media print { .oqf-slot input, .oqf-slot textarea { color: transparent; } .oqf-tick input, .oqf-pick input { opacity: 0; } }
+@media screen { .oqf-tick input, .oqf-pick input { appearance: none; margin: 0; width: 100%; height: 100%; } .oqf-tick input:checked::after { content: "\2713"; display: block; text-align: center; line-height: 1; } .oqf-pick input:checked::after { content: "\25CF"; display: block; text-align: center; line-height: 1; } }
+
+/* boxes: tick (a check), pick (one of a group of choices) */
+.oqf-tick, .oqf-pick { display: inline-flex; align-items: center; gap: .8mm; vertical-align: middle; }
+.oqf-tick .oqf-field, .oqf-pick .oqf-field { flex: none; border: var(--oqf-rule) solid var(--oqf-ink); box-sizing: border-box; }
+.oqf-pick .oqf-field { border-radius: 50%; }
+.oqf-tick.oqf-slot--todo, .oqf-pick.oqf-slot--todo, .oqf-tick.oqf-slot--error, .oqf-pick.oqf-slot--error { background: none; outline: 0; }
+.oqf-tick.oqf-slot--todo .oqf-field, .oqf-pick.oqf-slot--todo .oqf-field { background: var(--oqf-todo-bg); }
+.oqf-tick.oqf-slot--error .oqf-field, .oqf-pick.oqf-slot--error .oqf-field { background: var(--oqf-error-bg); }
+.oqf-box__image { height: 5mm; width: auto; flex: none; }
+.oqf-box__label { white-space: nowrap; }
+
+/* the table (9.3 point 4): everything is placed in millimetres */
+.oqf-table { position: relative; box-sizing: border-box; }
+.oqf-thead { position: absolute; left: 0; top: 0; }
+.oqf-th { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; line-height: 1.15; }
+.oqf-th--group, .oqf-th--col { font-weight: 700; }
+.oqf-th--n { font-weight: 400; }
+.oqf-th__title { display: block; }
+.oqf-th__title--vertical { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.oqf-th__image { height: 5mm; max-width: 100%; width: auto; flex: none; }
+.oqf-th__line { width: 100%; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.oqf-th__subs { display: flex; width: 100%; }
+.oqf-th__sub { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; flex: none; overflow: hidden; border-left: var(--oqf-rule) solid var(--oqf-ink); }
+.oqf-th__sub:first-child { border-left: 0; }
+.oqf-tr { position: absolute; left: 0; }
+.oqf-td { position: absolute; top: 0; box-sizing: border-box; display: flex; align-items: flex-start; overflow: hidden; }
+.oqf-td--field { padding-left: .8mm; }
+.oqf-td > .oqf-field { display: block; flex: none; }
+.oqf-td__center { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.oqf-td__sub { box-sizing: border-box; flex: none; display: flex; align-items: center; justify-content: center; height: 100%; border-left: var(--oqf-rule) solid var(--oqf-ink); }
+.oqf-td__sub:first-child { border-left: 0; }
+.oqf-vr { position: absolute; width: var(--oqf-rule); margin-left: calc(-1 * var(--oqf-rule)); background: var(--oqf-ink); }
+.oqf-hr { position: absolute; height: var(--oqf-rule); background: var(--oqf-ink); }
+.oqf-frame { position: absolute; left: 0; top: 0; box-sizing: border-box; border: var(--oqf-rule) solid var(--oqf-ink); pointer-events: none; }
+
+/* legends and notes (9.3 points 5 and 6) */
+.oqf-legend { box-sizing: border-box; }
+.oqf-codes__title { font-weight: 700; white-space: nowrap; }
+.oqf-codes__columns { display: flex; align-items: flex-start; }
+.oqf-codes__column { flex: none; overflow: hidden; }
+.oqf-codes__item { white-space: nowrap; overflow: hidden; }
+.oqf-notes { white-space: nowrap; }
+
+/* a template written by hand: the same names */
+table.oqf-rows { border-collapse: collapse; }
+table.oqf-rows th, table.oqf-rows td { border: var(--oqf-rule) solid var(--oqf-ink); padding: 0; }

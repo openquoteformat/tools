@@ -1,0 +1,4 @@
+{ "type": "rows", "id": "glass_code", "label": { "en": "Glazing codes" },
+  "columns": [ { "id": "glass", "type": "text" }, { "id": "code", "type": "text" }, { "id": "label", "type": "text" } ],
+  "key": ["glass"],
+  "rows": [ ["dg_4_16_4", "D1", "Double glazing 4/16/4"], ["tg_4_12_4_12_4", "T1", "Triple glazing"] ] }

@@ -40,7 +40,7 @@ export const ATTRIBUTES = [
   ['data-axes', 'the axes of a table or of a cell, by comma'], ['data-axis-x', 'the property of axis x'], ['data-axis-y', 'the property of axis y'], ['data-axis-row', 'the property of the rows'], ['data-axis-column', 'the property of the columns'],
   ['data-via', 'how the amount was produced (`filter`)'], ['data-oqf', 'the tag that wrote the element'], ['data-oqf-function', 'on an error: the function that failed'], ['data-oqf-error', 'on an error: its code (§5.6)'],
   ['data-property', 'the property of a swatch'], ['data-value', 'the value of a swatch cell'],
-  ['data-oqf-field', 'a form field (§11.3)'], ['data-oqf-calc', 'its calculation'], ['data-oqf-toc', 'the table of contents to complete'], ['data-oqf-token', 'internal: a placeholder that never reaches the output'],
+  ['data-oqf-field', 'a form field (§11.3); its JSON may carry `checked`, `selected` and `readonly` (pre-set box, radio or list; read-only of any type); the PDF step uses @cantoo/pdf-lib, one-line text is 10 pt unless `fontSize` is given, several lines are sized automatically (at most 9 pt)'], ['data-oqf-calc', 'its calculation'], ['data-oqf-toc', 'the table of contents to complete'], ['data-oqf-token', 'internal: a placeholder that never reaches the output'],
   ['data-page', 'a named page (§8.3)'],
 ];
 /** CSS variables that the engine writes inline, on an element. */

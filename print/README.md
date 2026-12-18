@@ -10,7 +10,7 @@ JavaScript (ES modules), Node 22 or later. The library (`src/print.js`) imports 
 cd tools/print && npm install
 ```
 
-Dependencies (accepted for this tool; the reader and the viewer stay at zero dependencies; npm, not vendored): `liquidjs` (templates), `markdown-it` (Markdown pages), `pdf-lib` (merging, PDF form fields), `qrcode-generator` (QR codes). The reader is found as `@openquoteformat/reader`, else as the sibling `tools/reader`, else by the environment variable `OQF_READER`. **Paged.js is vendored** in `libs/` (MIT, with its `sha256` in `libs/libs.json`, checked before every use, never loaded from an address). Needed on the machine, for PDFs and for the check: Chrome or Chromium (set `OQF_CHROME` if it is not found), and `pdftotext` and `pdfinfo` (poppler). Gotenberg is optional and **never started by this tool**.
+Dependencies (accepted for this tool; the reader and the viewer stay at zero dependencies; npm, not vendored): `liquidjs` (templates), `markdown-it` (Markdown pages), `@cantoo/pdf-lib` (a maintained fork of pdf-lib, behind the single module `src/pdfdoc.js`: merging that keeps form fields, PDF form fields), `qrcode-generator` (QR codes). The reader is found as `@openquoteformat/reader`, else as the sibling `tools/reader`, else by the environment variable `OQF_READER`. **Paged.js is vendored** in `libs/` (MIT, with its `sha256` in `libs/libs.json`, checked before every use, never loaded from an address). Needed on the machine, for PDFs and for the check: Chrome or Chromium (set `OQF_CHROME` if it is not found), and `pdftotext` and `pdfinfo` (poppler). Gotenberg is optional and **never started by this tool**.
 
 ## Commands
 
@@ -97,7 +97,7 @@ One document that uses every capability is printed by each engine, and one test 
 | Images | yes | yes | yes |
 | Internal links | yes | yes | yes |
 | QR code (vector) | yes | yes | yes |
-| PDF form fields and calculations | yes (post-processing with pdf-lib, the same for every engine) | yes | yes |
+| PDF form fields and calculations | yes (post-processing with @cantoo/pdf-lib, the same for every engine; boxes, radios and lists can be pre-set (`checked`, `selected`), any field read-only, `fontSize`: one line 10 pt by default, several lines automatic up to 9 pt, a character the font cannot draw is an error) | yes | yes |
 | Fonts (embedded, accents and symbols extracted) | yes | yes | yes |
 | Series of documents merged | yes | yes | yes |
 

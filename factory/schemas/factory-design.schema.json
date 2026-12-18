@@ -1,0 +1,493 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/factory-design.schema.json",
+  "title": "OpenQuote Format 0.3 - factory design (a form described, not drawn)",
+  "description": "Part 4 section 9: forms/<id>/design.json. A declarative description of a form from which a program writes the HTML, with an explicit layout model (section 9.3): rows of blocks in header, body and footer, a table with a row height, a header height, vertical titles, numbered columns and grouped headings, a legend of codes in columns, a default font size and rule width. Checked by the schema: shapes, closed lists, that the table members go with columns. Checked by a validator (rule F12 and the error design-overflow): that every slot named exists in mapping.json and has the right type for its block, that a table form has columns and a sheet form has a body, that every slot is drawn once or marked unused, that groups cover consecutive columns, that the widths of a row and of the columns do not exceed the usable width, and that the page is not taller than the paper.",
+  "type": "object",
+  "properties": {
+    "design": {
+      "const": "0.3"
+    },
+    "form": {
+      "$ref": "factory-manifest.schema.json#/$defs/id"
+    },
+    "title": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "paper": {
+      "$ref": "factory-manifest.schema.json#/$defs/page"
+    },
+    "header": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/block"
+          },
+          {
+            "description": "A row: blocks side by side.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/block"
+            }
+          }
+        ]
+      }
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/column"
+      }
+    },
+    "body": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/block"
+          },
+          {
+            "description": "A row: blocks side by side.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/block"
+            }
+          }
+        ]
+      }
+    },
+    "footer": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/block"
+          },
+          {
+            "description": "A row: blocks side by side.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/block"
+            }
+          }
+        ]
+      }
+    },
+    "legend": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/legend"
+      }
+    },
+    "notes": {
+      "description": "A fixed note: plain text by language, no mark-up.",
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "style": {
+      "description": "Defaults of the whole form (section 9.3): fontSize pt (7), ruleWidth pt (0.3), gap mm (2), titleSize pt (10), titleHeight mm (5), lineHeight factor (1.3).",
+      "type": "object",
+      "properties": {
+        "fontSize": {
+          "$ref": "#/$defs/fontSize"
+        },
+        "ruleWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 3
+        },
+        "gap": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "titleSize": {
+          "$ref": "#/$defs/fontSize"
+        },
+        "titleHeight": {
+          "$ref": "#/$defs/mm"
+        },
+        "lineHeight": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "rowHeight": {
+      "description": "Table form: the height of one line in mm (default 6). The number of lines of a page is entries.perPage, never derived from this.",
+      "$ref": "#/$defs/mm"
+    },
+    "headerHeight": {
+      "description": "Table form: the height of the heading of the columns in mm; derived when absent (section 9.3).",
+      "$ref": "#/$defs/mm"
+    },
+    "groups": {
+      "description": "Table form: grouped headings over consecutive columns, from the slot of the first to the slot of the last.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "$ref": "tariff.schema.json#/$defs/label"
+          },
+          "from": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          },
+          "to": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          }
+        },
+        "required": [
+          "title",
+          "from",
+          "to"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "design",
+    "form"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "columns"
+      ],
+      "properties": {
+        "columns": {}
+      },
+      "type": "object"
+    },
+    {
+      "required": [
+        "body"
+      ],
+      "properties": {
+        "body": {}
+      },
+      "type": "object"
+    }
+  ],
+  "not": {
+    "required": [
+      "columns",
+      "body"
+    ],
+    "properties": {
+      "columns": {},
+      "body": {}
+    },
+    "type": "object"
+  },
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "mm": {
+      "description": "A length in millimetres.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "choiceValue": {
+      "description": "One choice of a group: the value it stands for, a text and a pictogram of the package.",
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "tariff.schema.json#/$defs/valueId"
+        },
+        "label": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "image": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "column": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "$ref": "factory-manifest.schema.json#/$defs/slotId"
+        },
+        "n": {
+          "description": "The number printed under the title of the column.",
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "title": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "w": {
+          "$ref": "#/$defs/mm"
+        },
+        "values": {
+          "description": "For a column of a slot of type choice: the boxes of the column.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/choiceValue"
+          }
+        },
+        "image": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "vertical": {
+          "description": "true: the title is read from the bottom to the top (narrow columns). Default false.",
+          "type": "boolean"
+        },
+        "fontSize": {
+          "$ref": "#/$defs/fontSize"
+        }
+      },
+      "required": [
+        "slot",
+        "w"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "block": {
+      "oneOf": [
+        {
+          "description": "A slot, as a field with an optional caption.",
+          "type": "object",
+          "properties": {
+            "slot": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "caption": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            },
+            "w": {
+              "$ref": "#/$defs/mm"
+            },
+            "h": {
+              "$ref": "#/$defs/mm"
+            },
+            "fontSize": {
+              "$ref": "#/$defs/fontSize"
+            }
+          },
+          "required": [
+            "slot"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A fixed text.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            },
+            "w": {
+              "$ref": "#/$defs/mm"
+            },
+            "h": {
+              "$ref": "#/$defs/mm"
+            },
+            "fontSize": {
+              "$ref": "#/$defs/fontSize"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A group of tick boxes, each for a slot of type check, with an optional pictogram.",
+          "type": "object",
+          "properties": {
+            "ticks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "$ref": "factory-manifest.schema.json#/$defs/slotId"
+                  },
+                  "label": {
+                    "$ref": "tariff.schema.json#/$defs/label"
+                  },
+                  "image": {
+                    "$ref": "print-manifest.schema.json#/$defs/relativePath"
+                  },
+                  "w": {
+                    "$ref": "#/$defs/mm"
+                  }
+                },
+                "required": [
+                  "slot"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              }
+            },
+            "title": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            },
+            "h": {
+              "$ref": "#/$defs/mm"
+            },
+            "fontSize": {
+              "$ref": "#/$defs/fontSize"
+            },
+            "w": {
+              "$ref": "#/$defs/mm"
+            }
+          },
+          "required": [
+            "ticks"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A group of choices (radio buttons) for a slot of type choice, with an optional pictogram for each.",
+          "type": "object",
+          "properties": {
+            "pick": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/choiceValue"
+              }
+            },
+            "title": {
+              "$ref": "tariff.schema.json#/$defs/label"
+            },
+            "h": {
+              "$ref": "#/$defs/mm"
+            },
+            "fontSize": {
+              "$ref": "#/$defs/fontSize"
+            },
+            "w": {
+              "$ref": "#/$defs/mm"
+            }
+          },
+          "required": [
+            "pick",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "A component of factory/shared/ written in the template language, for what the description cannot say (a sketch, a plan).",
+          "type": "object",
+          "properties": {
+            "render": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_/-]*$"
+            },
+            "h": {
+              "$ref": "#/$defs/mm"
+            },
+            "fontSize": {
+              "$ref": "#/$defs/fontSize"
+            },
+            "w": {
+              "$ref": "#/$defs/mm"
+            }
+          },
+          "required": [
+            "render",
+            "h"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "legend": {
+      "description": "The legend of the codes of a table (the function codes).",
+      "type": "object",
+      "properties": {
+        "codes": {
+          "$ref": "factory-manifest.schema.json#/$defs/slotId"
+        },
+        "title": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "column": {
+          "$ref": "tariff.schema.json#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "tariff.schema.json#/$defs/identifier"
+        },
+        "used": {
+          "type": "boolean"
+        },
+        "scope": {
+          "enum": [
+            "page",
+            "form"
+          ]
+        },
+        "columns": {
+          "description": "The number of columns the legend is set in (default 1).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "required": [
+        "codes"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "fontSize": {
+      "description": "A font size in points.",
+      "type": "number",
+      "minimum": 4,
+      "maximum": 24
+    }
+  },
+  "dependentRequired": {
+    "rowHeight": [
+      "columns"
+    ],
+    "headerHeight": [
+      "columns"
+    ],
+    "groups": [
+      "columns"
+    ]
+  }
+}

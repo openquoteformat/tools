@@ -12,7 +12,7 @@ JavaScript (modules ES), Node 22 ou plus. La bibliothèque (`src/print.js`) n'im
 cd tools/print && npm install
 ```
 
-Dépendances (npm, non embarquées) : `liquidjs`, `markdown-it`, `pdf-lib`, `qrcode-generator`. Le lecteur est trouvé comme `@openquoteformat/reader`, sinon comme `tools/reader` voisin, sinon par `OQF_READER`. **Paged.js est embarqué** dans `libs/` (MIT, `sha256` dans `libs/libs.json`, vérifié avant chaque emploi, jamais chargé depuis une adresse). Nécessaires sur la machine : Chrome ou Chromium (`OQF_CHROME` sinon), `pdftotext` et `pdfinfo` (poppler). Gotenberg est facultatif et **jamais démarré par cet outil**.
+Dépendances (npm, non embarquées) : `liquidjs`, `markdown-it`, `@cantoo/pdf-lib` (fork maintenu de pdf-lib, derrière le seul module `src/pdfdoc.js`), `qrcode-generator`. Le lecteur est trouvé comme `@openquoteformat/reader`, sinon comme `tools/reader` voisin, sinon par `OQF_READER`. **Paged.js est embarqué** dans `libs/` (MIT, `sha256` dans `libs/libs.json`, vérifié avant chaque emploi, jamais chargé depuis une adresse). Nécessaires sur la machine : Chrome ou Chromium (`OQF_CHROME` sinon), `pdftotext` et `pdfinfo` (poppler). Gotenberg est facultatif et **jamais démarré par cet outil**.
 
 ## Commandes
 
@@ -69,7 +69,7 @@ Un document qui utilise toutes les capacités est imprimé par chaque moteur, et
 | Images | oui | oui | oui |
 | Liens internes | oui | oui | oui |
 | QR code (vectoriel) | oui | oui | oui |
-| Champs de formulaire PDF et calculs | oui (post-traitement avec pdf-lib, le même pour tous les moteurs) | oui | oui |
+| Champs de formulaire PDF et calculs | oui (post-traitement avec @cantoo/pdf-lib, le même pour tous les moteurs ; cases, radios et listes peuvent être pré-réglées (`checked`, `selected`), tout champ en lecture seule, `fontSize` : 10 pt par défaut sur une ligne, automatique jusqu à 9 pt sur plusieurs lignes, un caractère que la police ne dessine pas est une erreur) | oui | oui |
 | Polices (incorporées, accents et symboles extraits) | oui | oui | oui |
 | Série de documents fusionnés | oui | oui | oui |
 

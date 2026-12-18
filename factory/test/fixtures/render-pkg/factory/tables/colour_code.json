@@ -1,0 +1,4 @@
+{ "type": "rows", "id": "colour_code", "label": { "en": "Colour codes" },
+  "columns": [ { "id": "colour", "type": "text" }, { "id": "code", "type": "text" }, { "id": "label", "type": "text" } ],
+  "key": ["colour"],
+  "rows": [ ["white_9016", "B", "White"], ["anthracite_7016", "A", "Anthracite"], ["special", "S", "Special RAL"] ] }

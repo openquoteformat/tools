@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '../src/pdfdoc.js';
 import { build, loadPrintModel } from '../src/build.js';
 import { check, hasPoppler } from '../src/check.js';
 import { validatePrint, rightsViolations } from '../src/validate.js';

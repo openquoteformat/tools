@@ -176,12 +176,17 @@ export function installExtras(api) {
     const name = String(p.name ?? ''); if (!/^[\w-]+$/.test(name)) throw new OqfError('field-name', 'field: `name` is required (letters, digits, _ and -).');
     const type = p.type ?? 'text', w = Number(p.w ?? 40), h = Number(p.h ?? 7);
     if (!['text', 'textarea', 'select', 'checkbox', 'radio', 'number'].includes(type)) throw new OqfError('field-type', `field: type "${type}" unknown (text, textarea, select, checkbox, radio, number).`);
+    const checked = p.checked === true || p.checked === 'true' || p.checked === 1; // the string "false" is not checked
     let el;
-    if (type === 'select') el = `<select name="${O.esc(name)}">${String(p.options ?? '').split('|').map((x) => `<option>${O.esc(x)}</option>`).join('')}</select>`;
+    if (type === 'select') {
+      const opts = String(p.options ?? '').split('|');
+      if (p.selected != null && !opts.includes(String(p.selected))) throw new OqfError('field-selected-unknown', `field-selected-unknown: ${name}: "${p.selected}" is not one of the options.`);
+      el = `<select name="${O.esc(name)}">${opts.map((x) => `<option${p.selected != null && String(p.selected) === x ? ' selected' : ''}>${O.esc(x)}</option>`).join('')}</select>`;
+    }
     else if (type === 'textarea') el = `<textarea name="${O.esc(name)}"></textarea>`;
-    else if (type === 'radio') el = `<input type="radio" name="${O.esc(p.group ?? name)}" value="${O.esc(p.value ?? name)}">`;
-    else el = `<input type="${type}" name="${O.esc(name)}" value="${O.esc(p.value ?? '')}"${p.readonly ? ' readonly' : ''}${p.calc ? ` data-oqf-calc="${O.esc(p.calc)}"` : ''}>`;
-    const spec = { name, type, group: p.group, options: p.options, calc: p.calc, readonly: !!p.readonly, value: p.value };
+    else if (type === 'radio') el = `<input type="radio" name="${O.esc(p.group ?? name)}" value="${O.esc(p.value ?? name)}"${checked ? ' checked' : ''}>`;
+    else el = `<input type="${type}" name="${O.esc(name)}" value="${O.esc(p.value ?? '')}"${checked ? ' checked' : ''}${p.readonly ? ' readonly' : ''}${p.calc ? ` data-oqf-calc="${O.esc(p.calc)}"` : ''}>`;
+    const spec = { name, type, group: p.group, options: p.options, calc: p.calc, readonly: !!p.readonly, value: p.value, checked: checked ? true : undefined, selected: p.selected, size: p.size !== undefined ? Number(p.size) : undefined };
     return `<span class="oqf-field"${O.attrs({ 'data-oqf-field': spec })} style="width:${w}mm;height:${h}mm">${el}<a class="oqf-anchor" href="oqf-field:${O.esc(name)}${type === 'radio' ? '?v=' + encodeURIComponent(p.value ?? name) : ''}" tabindex="-1" aria-hidden="true"></a></span>`;
   } });
 

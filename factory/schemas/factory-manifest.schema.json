@@ -1,0 +1,592 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/factory-manifest.schema.json",
+  "title": "OpenQuote Format 0.3 - factory manifest",
+  "description": "Part 4 section 3: factory/manifest.json. Checked by the schema: shapes, closed lists, relative paths, one of template and design, serves or follows, perPage for a table only, the reserved names refused. Checked by a validator (rules F1 to F7): unique ids, targets and references, loops in follows, rights against functions and operations.",
+  "type": "object",
+  "properties": {
+    "factory": {
+      "const": "0.3"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "name": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "version": {
+      "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+    },
+    "description": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "defaultLocale": {
+      "$ref": "tariff.schema.json#/$defs/languageTag"
+    },
+    "locales": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "tariff.schema.json#/$defs/languageTag"
+      }
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "tariff": {
+          "$ref": "tariff.schema.json#/$defs/key"
+        },
+        "versions": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        }
+      },
+      "required": [
+        "tariff"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "page": {
+      "$ref": "#/$defs/page"
+    },
+    "uses": {
+      "type": "object",
+      "properties": {
+        "print": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "print-manifest.schema.json#/$defs/relativePath"
+          }
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/slotId"
+          },
+          "path": {
+            "$ref": "print-manifest.schema.json#/$defs/relativePath"
+          }
+        },
+        "required": [
+          "id",
+          "path"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "forms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/form"
+      }
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "documents": {
+          "enum": [
+            "one",
+            "per-form"
+          ]
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/script"
+      }
+    },
+    "rights": {
+      "$ref": "#/$defs/rights"
+    },
+    "libs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lib"
+      }
+    }
+  },
+  "required": [
+    "factory",
+    "id",
+    "name",
+    "version",
+    "defaultLocale",
+    "target",
+    "forms"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "description": "A form id or a module id: lower case letters, digits, - and _; never two _ in a row (the name of a PDF field is derived from it, Part 4 section 10.2).",
+      "type": "string",
+      "pattern": "^(?!.*__)[a-z][a-z0-9_-]{0,63}$"
+    },
+    "slotId": {
+      "description": "A slot id, a table id or a script id: lower case letters, digits and single _.",
+      "type": "string",
+      "pattern": "^(?!.*__)[a-z][a-z0-9_]{0,63}$"
+    },
+    "rights": {
+      "description": "Part 4 section 3.6: the closed list of rights. There is no network right and no price right.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "order.read",
+          "tariff.read",
+          "plan.route",
+          "plan.fill",
+          "forms.fill",
+          "pdf.script"
+        ]
+      }
+    },
+    "page": {
+      "description": "Part 4 section 3.5: the paper of a form is fixed, so there is no `formats` and no `named`.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "enum": [
+            "A0",
+            "A1",
+            "A2",
+            "A3",
+            "A4",
+            "A5",
+            "A6",
+            "B4",
+            "B5",
+            "Letter",
+            "Legal",
+            "Tabloid"
+          ]
+        },
+        "orientation": {
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "margin": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt|px)$"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "form": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "tariff.schema.json#/$defs/label"
+        },
+        "layout": {
+          "enum": [
+            "table",
+            "sheet"
+          ]
+        },
+        "serves": {
+          "type": "object",
+          "properties": {
+            "products": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "tariff.schema.json#/$defs/key"
+              }
+            },
+            "ranges": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "tariff.schema.json#/$defs/key"
+              }
+            },
+            "level": {
+              "enum": [
+                "item",
+                "instance",
+                "any"
+              ]
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "products"
+              ],
+              "properties": {
+                "products": {}
+              },
+              "type": "object"
+            },
+            {
+              "required": [
+                "ranges"
+              ],
+              "properties": {
+                "ranges": {}
+              },
+              "type": "object"
+            }
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        "when": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "follows": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!\\\\)(?!.*\\.\\.)(?![A-Za-z][A-Za-z0-9+.-]*:)(?!//).*/$"
+        },
+        "mapping": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "template": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "design": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "settings": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "page": {
+          "$ref": "#/$defs/page"
+        },
+        "entries": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "enum": [
+                "per-unit",
+                "per-piece",
+                "merge-identical"
+              ]
+            },
+            "perPage": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "blank": {
+              "enum": [
+                "fill",
+                "none"
+              ]
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        "rights": {
+          "$ref": "#/$defs/rights"
+        },
+        "preview": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "layout",
+        "path",
+        "mapping",
+        "entries"
+      ],
+      "allOf": [
+        {
+          "description": "F4: exactly one of template and design.",
+          "oneOf": [
+            {
+              "required": [
+                "template"
+              ],
+              "not": {
+                "required": [
+                  "design"
+                ],
+                "properties": {
+                  "design": {}
+                },
+                "type": "object"
+              },
+              "properties": {
+                "template": {}
+              },
+              "type": "object"
+            },
+            {
+              "required": [
+                "design"
+              ],
+              "not": {
+                "required": [
+                  "template"
+                ],
+                "properties": {
+                  "template": {}
+                },
+                "type": "object"
+              },
+              "properties": {
+                "design": {}
+              },
+              "type": "object"
+            }
+          ]
+        },
+        {
+          "description": "F4: serves if and only if there is no follows.",
+          "oneOf": [
+            {
+              "required": [
+                "serves"
+              ],
+              "not": {
+                "required": [
+                  "follows"
+                ],
+                "properties": {
+                  "follows": {}
+                },
+                "type": "object"
+              },
+              "properties": {
+                "serves": {}
+              },
+              "type": "object"
+            },
+            {
+              "required": [
+                "follows"
+              ],
+              "not": {
+                "required": [
+                  "serves"
+                ],
+                "properties": {
+                  "serves": {}
+                },
+                "type": "object"
+              },
+              "properties": {
+                "follows": {}
+              },
+              "type": "object"
+            }
+          ]
+        },
+        {
+          "description": "F4: perPage if and only if the layout is table; blank only for a table.",
+          "if": {
+            "properties": {
+              "layout": {
+                "const": "table"
+              }
+            },
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "entries": {
+                "required": [
+                  "perPage"
+                ],
+                "properties": {
+                  "perPage": {}
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "else": {
+            "properties": {
+              "entries": {
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "perPage"
+                      ],
+                      "properties": {
+                        "perPage": {}
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "required": [
+                        "blank"
+                      ],
+                      "properties": {
+                        "blank": {}
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "type": "object"
+          }
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "script": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/slotId"
+        },
+        "role": {
+          "enum": [
+            "dispatcher",
+            "form"
+          ]
+        },
+        "form": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "rights": {
+          "$ref": "#/$defs/rights"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "path"
+      ],
+      "if": {
+        "properties": {
+          "role": {
+            "const": "form"
+          }
+        },
+        "type": "object"
+      },
+      "then": {
+        "required": [
+          "form"
+        ],
+        "properties": {
+          "form": {}
+        },
+        "type": "object"
+      },
+      "else": {
+        "not": {
+          "required": [
+            "form"
+          ],
+          "properties": {
+            "form": {}
+          },
+          "type": "object"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "lib": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "role": {
+          "enum": [
+            "template-engine",
+            "qrcode",
+            "pdf-forms",
+            "script",
+            "other"
+          ]
+        },
+        "version": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "license": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "path": {
+          "$ref": "print-manifest.schema.json#/$defs/relativePath"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "version",
+        "license",
+        "path",
+        "sha256"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    }
+  }
+}

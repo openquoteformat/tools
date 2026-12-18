@@ -1,0 +1,48 @@
+{
+  "name": "@openquoteformat/factory",
+  "version": "0.3.0-draft",
+  "description": "Factory planner for the OpenQuote Format 0.3 (Part 4): an order and a package give a canonical fill plan for the supplier order forms",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./plan": "./src/plan.js",
+    "./planner": "./src/planner.js",
+    "./sandbox": "./src/sandbox.js",
+    "./package": "./src/package.js",
+    "./render": "./src/render.js",
+    "./check": "./src/check.js",
+    "./rules": "./src/rules.js",
+    "./cli": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2 test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@openquoteformat/reader": "*",
+    "@openquoteformat/print": "*"
+  },
+  "devDependencies": {
+    "@openquoteformat/reader": "file:../reader",
+    "@openquoteformat/print": "file:../print"
+  },
+  "license": "AGPL-3.0-only",
+  "files": [
+    "bin",
+    "shared",
+    "src",
+    "schemas",
+    "README.md",
+    "README.fr.md"
+  ],
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "quickjs-emscripten": "^0.32.0"
+  },
+  "bin": {
+    "oqf-factory": "bin/oqf-factory.js"
+  }
+}

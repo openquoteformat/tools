@@ -1,0 +1,2782 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/tariff.schema.json",
+  "title": "OpenQuote Format 0.3 - tariff document",
+  "description": "Root tariff document (sections 3 to 10). Included files (section 1.2) validate against #/$defs/includedFile.",
+  "type": "object",
+  "properties": {
+    "oqf": {
+      "enum": ["0.1", "0.2", "0.3"]
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "tariff": {
+      "$ref": "#/$defs/tariffHeader"
+    },
+    "supplier": {
+      "$ref": "#/$defs/supplier"
+    },
+    "discountCodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/discountCodeDef"
+      }
+    },
+    "ranges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/range"
+      }
+    },
+    "products": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/product"
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/block"
+      }
+    },
+    "tables": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/table"
+      }
+    },
+    "basketLines": {
+      "description": "Section 9.9: charges that depend on all the items of a quote or an order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/basketLine"
+      }
+    },
+    "basketRules": {
+      "description": "Section 9.9: rules over all the items of a quote or an order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/basketRule"
+      }
+    }
+  },
+  "required": [
+    "oqf",
+    "tariff",
+    "supplier",
+    "products"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "propertyNames": {
+    "description": "Part 3 section 1: a tariff carries nothing for printing, not even in an extension member (rule P4).",
+    "not": {
+      "pattern": "^x-print"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "identifier": {
+      "description": "Section 2.1 identifier. Reserved words are refused.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "not": {
+        "enum": [
+          "true",
+          "false",
+          "null",
+          "if",
+          "then",
+          "else",
+          "match",
+          "in",
+          "and",
+          "or",
+          "not",
+          "parent",
+          "row",
+          "quantity"
+        ]
+      }
+    },
+    "valueId": {
+      "description": "Section 2.1 value id: non-empty text of at most 128 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "semanticCode": {
+      "description": "Section 2.1 semantic code: dot-separated segments of lower-case letters, digits and hyphens (the first segment starts with a letter), at most 128 characters.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9][a-z0-9-]*)*$",
+      "maxLength": 128
+    },
+    "decimalString": {
+      "description": "Section 2.2 decimal string.",
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
+    "decimalOrNumber": {
+      "description": "A decimal string or a JSON number.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimalString"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "key": {
+      "description": "Section 2.1 key: tariff ids, supplier ids, range ids, discount codes, profile names, case ids.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    },
+    "tariffVersion": {
+      "description": "Non-empty string of at most 32 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "languageTag": {
+      "description": "Section 2.7 language tag: an ISO 639-1 language in lower case (a three-letter ISO 639-2/3 code only when the language has no two-letter code), optionally a script in Titlecase and an ISO 3166-1 alpha-2 country in upper case, joined by hyphens (fr, fr-BE, zh-Hant-TW). The membership in the registries is checked by a validator, not by this pattern.",
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$"
+    },
+    "isoDate": {
+      "description": "ISO 8601 calendar date (shape only).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "unitCode": {
+      "description": "UN/ECE Recommendation 20 unit code (shape only).",
+      "type": "string",
+      "pattern": "^[A-Z0-9]{2,3}$"
+    },
+    "scalar": {
+      "description": "JSON scalar.",
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
+    },
+    "mediaItem": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "role": {
+          "enum": [
+            "photo",
+            "icon",
+            "drawing",
+            "document",
+            "model"
+          ]
+        },
+        "fallback": {
+          "description": "Section 2.4: path of an image used where the program cannot show a 3D model.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "media": {
+      "description": "Section 2.4 media: array of {path, role?, label?}.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/mediaItem"
+      }
+    },
+    "label": {
+      "description": "Section 2.3 label: a string, or an object keyed by language tag whose values are a string or {simple, technical}.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/languageTag"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "simple": {
+                    "type": "string"
+                  },
+                  "technical": {
+                    "type": "string"
+                  }
+                },
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "exprNode": {
+      "description": "Section 8.7 JSON tree form of an expression (always an object; a bare string is the text form).",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "lit": {
+              "$ref": "#/$defs/scalar"
+            }
+          },
+          "required": [
+            "lit"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "ref"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "args"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "op": {
+              "enum": [
+                "+",
+                "-",
+                "*",
+                "/",
+                "not",
+                "and",
+                "or",
+                "==",
+                "!=",
+                "<",
+                "<=",
+                ">",
+                ">=",
+                "in"
+              ]
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/exprNode"
+              },
+              "minItems": 1,
+              "maxItems": 2
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "range": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/exprNode"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "range"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "list": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/exprNode"
+              }
+            }
+          },
+          "required": [
+            "list"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "if": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/exprNode"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "if"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "match",
+            "arms"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "match": {
+              "$ref": "#/$defs/exprNode"
+            },
+            "arms": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "when",
+                  "then"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "when": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/scalar"
+                    },
+                    "minItems": 1
+                  },
+                  "then": {
+                    "$ref": "#/$defs/exprNode"
+                  }
+                },
+                "patternProperties": {
+                  "^x-": {}
+                }
+              }
+            },
+            "else": {
+              "$ref": "#/$defs/exprNode"
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "call"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/exprNode"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false,
+                    "patternProperties": {
+                      "^x-": {}
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          }
+        }
+      ]
+    },
+    "expression": {
+      "description": "Section 8 expression: text form, a JSON boolean or number literal, or the JSON tree form.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "#/$defs/exprNode"
+        }
+      ]
+    },
+    "price": {
+      "description": "Section 9.2 price: an expression (unit amount) or one of the amount / rate / percent / grid forms.",
+      "oneOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/exprNode"
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "$ref": "#/$defs/expression"
+            },
+            "minAmount": {
+              "$ref": "#/$defs/expression"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "unavailable": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": [
+            "amount"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "rate": {
+              "$ref": "#/$defs/expression"
+            },
+            "quantity": {
+              "$ref": "#/$defs/expression"
+            },
+            "unit": {
+              "$ref": "#/$defs/unitCode"
+            },
+            "quantityStep": {
+              "$ref": "#/$defs/expression"
+            },
+            "minQuantity": {
+              "$ref": "#/$defs/expression"
+            },
+            "minAmount": {
+              "$ref": "#/$defs/expression"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "unavailable": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": [
+            "rate",
+            "quantity"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "percent": {
+              "$ref": "#/$defs/expression"
+            },
+            "of": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "base",
+                    "previous",
+                    "lower"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/identifier"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "minAmount": {
+              "$ref": "#/$defs/expression"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "unavailable": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": [
+            "percent",
+            "of"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "grid": {
+              "$ref": "#/$defs/identifier"
+            },
+            "at": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/expression"
+              },
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "minAmount": {
+              "$ref": "#/$defs/expression"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9
+            },
+            "unavailable": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": [
+            "grid",
+            "at"
+          ],
+          "additionalProperties": false,
+          "patternProperties": {
+            "^x-": {}
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "onRequest": {
+              "const": true
+            }
+          },
+          "required": [
+            "onRequest"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "computed": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "expr": {
+          "$ref": "#/$defs/expression"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "semantic": {
+          "$ref": "#/$defs/semanticCode"
+        }
+      },
+      "required": [
+        "id",
+        "expr"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "constants": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/scalar"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scalar"
+            }
+          }
+        ]
+      }
+    },
+    "line": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "kind": {
+          "enum": [
+            "base",
+            "fee",
+            "eco"
+          ]
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        },
+        "price": {
+          "$ref": "#/$defs/price"
+        },
+        "discountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "visibility": {
+          "enum": [
+            "customer",
+            "dealer"
+          ]
+        },
+        "showZero": {
+          "type": "boolean"
+        },
+        "net": {
+          "type": "boolean"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "scheme": {
+          "$ref": "#/$defs/scheme"
+        },
+        "taxCategory": {
+          "$ref": "#/$defs/taxCategory"
+        },
+        "markets": {
+          "$ref": "#/$defs/marketRestriction"
+        }
+      },
+      "required": [
+        "id",
+        "price"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "eco"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "scheme": true
+        },
+        "required": [
+          "scheme"
+        ]
+      },
+      "else": {
+        "properties": {
+          "scheme": false
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        },
+        "effect": {
+          "enum": [
+            "forbid",
+            "warn",
+            "info",
+            "request"
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/label"
+        },
+        "on": {
+          "$ref": "#/$defs/identifier"
+        },
+        "showOnQuote": {
+          "type": "boolean"
+        },
+        "combination": {
+          "$ref": "#/$defs/combination"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "message"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "when": {}
+          },
+          "required": [
+            "when"
+          ]
+        },
+        {
+          "properties": {
+            "combination": {}
+          },
+          "required": [
+            "combination"
+          ]
+        }
+      ]
+    },
+    "defaultChoice": {
+      "description": "Section 5.5 default of a choice: one candidate or an ordered array.",
+      "oneOf": [
+        {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/scalar"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "$ref": "#/$defs/scalar"
+                },
+                "when": {
+                  "$ref": "#/$defs/expression"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "expr": {
+                  "$ref": "#/$defs/expression"
+                },
+                "when": {
+                  "$ref": "#/$defs/expression"
+                }
+              },
+              "required": [
+                "expr"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "const": true
+                },
+                "when": {
+                  "$ref": "#/$defs/expression"
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/scalar"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/scalar"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/expression"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "expr": {
+                    "$ref": "#/$defs/expression"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/expression"
+                  }
+                },
+                "required": [
+                  "expr"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "first": {
+                    "const": true
+                  },
+                  "when": {
+                    "$ref": "#/$defs/expression"
+                  }
+                },
+                "required": [
+                  "first"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "defaultOther": {
+      "description": "Section 5.5 default of a number, boolean or text property (no \"first\" candidate).",
+      "oneOf": [
+        {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/scalar"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "$ref": "#/$defs/scalar"
+                },
+                "when": {
+                  "$ref": "#/$defs/expression"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "expr": {
+                  "$ref": "#/$defs/expression"
+                },
+                "when": {
+                  "$ref": "#/$defs/expression"
+                }
+              },
+              "required": [
+                "expr"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/scalar"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/scalar"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/expression"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "expr": {
+                    "$ref": "#/$defs/expression"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/expression"
+                  }
+                },
+                "required": [
+                  "expr"
+                ],
+                "patternProperties": {
+                  "^x-": {}
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "choiceValue": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/valueId"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "code": {
+          "type": "string"
+        },
+        "semantic": {
+          "$ref": "#/$defs/semanticCode"
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        },
+        "allowedWhen": {
+          "$ref": "#/$defs/expression"
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/scalar"
+          }
+        },
+        "price": {
+          "$ref": "#/$defs/price"
+        },
+        "discountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "net": {
+          "type": "boolean"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "taxCategory": {
+          "$ref": "#/$defs/taxCategory"
+        },
+        "markets": {
+          "$ref": "#/$defs/marketRestriction"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "valuesFrom": {
+      "type": "object",
+      "properties": {
+        "table": {
+          "$ref": "#/$defs/identifier"
+        },
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/identifier"
+        },
+        "code": {
+          "$ref": "#/$defs/identifier"
+        },
+        "where": {
+          "$ref": "#/$defs/expression"
+        },
+        "price": {
+          "$ref": "#/$defs/price"
+        }
+      },
+      "required": [
+        "table",
+        "id"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "property": {
+      "description": "Section 5 property; the members allowed depend on \"type\".",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "group": {
+              "$ref": "#/$defs/identifier"
+            },
+            "semantic": {
+              "$ref": "#/$defs/semanticCode"
+            },
+            "media": {
+              "$ref": "#/$defs/media"
+            },
+            "stage": {
+              "enum": [
+                "quote",
+                "order"
+              ]
+            },
+            "prompt": {
+              "description": "Section 5.7: recommended (default) or optional; never changes a calculation.",
+              "enum": [
+                "recommended",
+                "optional"
+              ]
+            },
+            "visibleWhen": {
+              "$ref": "#/$defs/expression"
+            },
+            "required": {
+              "$ref": "#/$defs/expression"
+            },
+            "price": {
+              "$ref": "#/$defs/price"
+            },
+            "discountCode": {
+              "$ref": "#/$defs/key"
+            },
+            "lineVisibility": {
+              "enum": [
+                "customer",
+                "dealer"
+              ]
+            },
+            "type": {
+              "const": "choice"
+            },
+            "default": {
+              "$ref": "#/$defs/defaultChoice"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/choiceValue"
+              }
+            },
+            "valuesFrom": {
+              "$ref": "#/$defs/valuesFrom"
+            },
+            "net": {
+              "type": "boolean"
+            },
+            "description": {
+              "$ref": "#/$defs/description"
+            },
+            "taxCategory": {
+              "$ref": "#/$defs/taxCategory"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "properties": {
+                "values": true
+              },
+              "required": [
+                "values"
+              ]
+            },
+            {
+              "properties": {
+                "valuesFrom": true
+              },
+              "required": [
+                "valuesFrom"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "group": {
+              "$ref": "#/$defs/identifier"
+            },
+            "semantic": {
+              "$ref": "#/$defs/semanticCode"
+            },
+            "media": {
+              "$ref": "#/$defs/media"
+            },
+            "stage": {
+              "enum": [
+                "quote",
+                "order"
+              ]
+            },
+            "prompt": {
+              "description": "Section 5.7: recommended (default) or optional; never changes a calculation.",
+              "enum": [
+                "recommended",
+                "optional"
+              ]
+            },
+            "visibleWhen": {
+              "$ref": "#/$defs/expression"
+            },
+            "required": {
+              "$ref": "#/$defs/expression"
+            },
+            "price": {
+              "$ref": "#/$defs/price"
+            },
+            "discountCode": {
+              "$ref": "#/$defs/key"
+            },
+            "lineVisibility": {
+              "enum": [
+                "customer",
+                "dealer"
+              ]
+            },
+            "type": {
+              "const": "number"
+            },
+            "default": {
+              "$ref": "#/$defs/defaultOther"
+            },
+            "unit": {
+              "$ref": "#/$defs/unitCode"
+            },
+            "min": {
+              "$ref": "#/$defs/expression"
+            },
+            "max": {
+              "$ref": "#/$defs/expression"
+            },
+            "step": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "integer": {
+              "type": "boolean"
+            },
+            "net": {
+              "type": "boolean"
+            },
+            "description": {
+              "$ref": "#/$defs/description"
+            },
+            "taxCategory": {
+              "$ref": "#/$defs/taxCategory"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "group": {
+              "$ref": "#/$defs/identifier"
+            },
+            "semantic": {
+              "$ref": "#/$defs/semanticCode"
+            },
+            "media": {
+              "$ref": "#/$defs/media"
+            },
+            "stage": {
+              "enum": [
+                "quote",
+                "order"
+              ]
+            },
+            "prompt": {
+              "description": "Section 5.7: recommended (default) or optional; never changes a calculation.",
+              "enum": [
+                "recommended",
+                "optional"
+              ]
+            },
+            "visibleWhen": {
+              "$ref": "#/$defs/expression"
+            },
+            "required": {
+              "$ref": "#/$defs/expression"
+            },
+            "price": {
+              "$ref": "#/$defs/price"
+            },
+            "discountCode": {
+              "$ref": "#/$defs/key"
+            },
+            "lineVisibility": {
+              "enum": [
+                "customer",
+                "dealer"
+              ]
+            },
+            "type": {
+              "const": "boolean"
+            },
+            "default": {
+              "$ref": "#/$defs/defaultOther"
+            },
+            "net": {
+              "type": "boolean"
+            },
+            "description": {
+              "$ref": "#/$defs/description"
+            },
+            "taxCategory": {
+              "$ref": "#/$defs/taxCategory"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "group": {
+              "$ref": "#/$defs/identifier"
+            },
+            "semantic": {
+              "$ref": "#/$defs/semanticCode"
+            },
+            "media": {
+              "$ref": "#/$defs/media"
+            },
+            "stage": {
+              "enum": [
+                "quote",
+                "order"
+              ]
+            },
+            "prompt": {
+              "description": "Section 5.7: recommended (default) or optional; never changes a calculation.",
+              "enum": [
+                "recommended",
+                "optional"
+              ]
+            },
+            "visibleWhen": {
+              "$ref": "#/$defs/expression"
+            },
+            "required": {
+              "$ref": "#/$defs/expression"
+            },
+            "price": {
+              "$ref": "#/$defs/price"
+            },
+            "discountCode": {
+              "$ref": "#/$defs/key"
+            },
+            "lineVisibility": {
+              "enum": [
+                "customer",
+                "dealer"
+              ]
+            },
+            "type": {
+              "const": "text"
+            },
+            "default": {
+              "$ref": "#/$defs/defaultOther"
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "net": {
+              "type": "boolean"
+            },
+            "description": {
+              "$ref": "#/$defs/description"
+            },
+            "taxCategory": {
+              "$ref": "#/$defs/taxCategory"
+            }
+          },
+          "required": [
+            "id",
+            "type"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "component": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "semantic": {
+          "$ref": "#/$defs/semanticCode"
+        },
+        "accepts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max": {
+          "description": "Section 6: absent means 1; null means no maximum.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "presentWhen": {
+          "$ref": "#/$defs/expression"
+        },
+        "visibleWhen": {
+          "$ref": "#/$defs/expression"
+        },
+        "bind": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "expr": {
+                "$ref": "#/$defs/expression"
+              },
+              "locked": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "expr"
+            ],
+            "patternProperties": {
+              "^x-": {}
+            },
+            "additionalProperties": false
+          }
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "markets": {
+          "$ref": "#/$defs/marketRestriction"
+        },
+        "assembly": {
+          "description": "Section 6: how the instance reaches the customer; presentation only, it changes no calculation.",
+          "enum": [
+            "integrated",
+            "supplied"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "accepts"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false,
+      "if": {
+        "type": "object",
+        "properties": {
+          "presentWhen": true
+        },
+        "required": [
+          "presentWhen"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "max": {
+            "const": 1
+          }
+        }
+      }
+    },
+    "product": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "profile": {
+          "$ref": "#/$defs/key"
+        },
+        "use": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "constants": {
+          "$ref": "#/$defs/constants"
+        },
+        "discountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/property"
+          }
+        },
+        "computed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/computed"
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/component"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "orderCode": {
+          "$ref": "#/$defs/label"
+        },
+        "visual": {
+          "$ref": "#/$defs/visual"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "measures": {
+          "$ref": "#/$defs/measures"
+        },
+        "performances": {
+          "$ref": "#/$defs/performances"
+        },
+        "certifications": {
+          "$ref": "#/$defs/certifications"
+        },
+        "markets": {
+          "$ref": "#/$defs/marketRestriction"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "block": {
+      "type": "object",
+      "properties": {
+        "use": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "constants": {
+          "$ref": "#/$defs/constants"
+        },
+        "discountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/property"
+          }
+        },
+        "computed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/computed"
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/component"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/line"
+          }
+        },
+        "measures": {
+          "$ref": "#/$defs/measures"
+        },
+        "visual": {
+          "$ref": "#/$defs/visual"
+        },
+        "performances": {
+          "$ref": "#/$defs/performances"
+        },
+        "certifications": {
+          "$ref": "#/$defs/certifications"
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "gridCell": {
+      "description": "A grid cell: decimal string, number, or null (not available).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/decimalString"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "gridTable": {
+      "description": "Section 7.1: grid with one to eight axes.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "grid"
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gridAxis"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "values": {
+          "$ref": "#/$defs/gridValues"
+        }
+      },
+      "required": [
+        "type",
+        "axes",
+        "values"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "rowsTable": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "rows"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/identifier"
+              },
+              "type": {
+                "enum": [
+                  "text",
+                  "number",
+                  "boolean"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type"
+            ],
+            "patternProperties": {
+              "^x-": {}
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "key": {
+          "$ref": "#/$defs/identifier"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scalar"
+            }
+          }
+        }
+      },
+      "required": [
+        "type",
+        "columns",
+        "key",
+        "rows"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "table": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/gridTable"
+        },
+        {
+          "$ref": "#/$defs/rowsTable"
+        }
+      ]
+    },
+    "range": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        },
+        "display": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "certifications": {
+          "$ref": "#/$defs/staticCertifications"
+        },
+        "markets": {
+          "$ref": "#/$defs/marketRestriction"
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "discountCodeDef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "tariffHeader": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "version": {
+          "$ref": "#/$defs/tariffVersion"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "validFrom": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "validTo": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "defaultLanguage": {
+          "$ref": "#/$defs/languageTag"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/languageTag"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Section 2.7: absent for a tariff written in one language; else the languages the tariff is delivered in, the default one included."
+        },
+        "rounding": {
+          "type": "object",
+          "properties": {
+            "step": {
+              "$ref": "#/$defs/decimalString"
+            },
+            "mode": {
+              "enum": [
+                "half-up",
+                "half-even",
+                "up",
+                "down"
+              ]
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        "defaultDiscountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "translations": {
+          "description": "Section 2.8: the translation catalogues of the package, language tag -> relative path of the file (translations/<tag>.json).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/languageTag"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+\\.json$"
+          }
+        },
+        "markets": {
+          "description": "Section 2.7: the countries where the tariff is sold.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/countryCode"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "defaultMarket": {
+          "$ref": "#/$defs/countryCode"
+        },
+        "marketMode": {
+          "description": "Section 3: the effect of a market restriction that does not say (default block).",
+          "enum": [
+            "hide",
+            "block",
+            "warn"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "currency",
+        "defaultLanguage"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "supplier": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "name": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "address": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "website": {
+          "type": "string"
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        },
+        "certifications": {
+          "$ref": "#/$defs/staticCertifications"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "includedFile": {
+      "description": "Section 1.2: a file included by the root document. Second entry point (tariff.schema.json#/$defs/includedFile).",
+      "type": "object",
+      "properties": {
+        "products": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/product"
+          }
+        },
+        "blocks": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/block"
+          }
+        },
+        "tables": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/table"
+          }
+        },
+        "ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/range"
+          }
+        },
+        "discountCodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/discountCodeDef"
+          }
+        }
+      },
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "gridAxis": {
+      "description": "Section 7.1: an axis of a grid. A number axis has strictly increasing numbers; a text axis has distinct texts and is always looked up by equality.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "number"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1
+            },
+            "lookup": {
+              "enum": [
+                "exact",
+                "ceil",
+                "floor"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "values"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/identifier"
+            },
+            "type": {
+              "const": "text"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "lookup": {
+              "const": "exact"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "values"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "gridValues": {
+      "description": "Section 7.1: cells nested as deep as there are axes (depth and sizes are checked by a validator).",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/gridCell"
+          },
+          {
+            "$ref": "#/$defs/gridValues"
+          }
+        ]
+      }
+    },
+    "combination": {
+      "description": "Section 10.1: allowed or forbidden combinations of the values of several properties. In a tuple, null stands for any value.",
+      "type": "object",
+      "properties": {
+        "of": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          },
+          "minItems": 2,
+          "uniqueItems": true
+        },
+        "allowed": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scalar"
+            },
+            "minItems": 2
+          }
+        },
+        "forbidden": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scalar"
+            },
+            "minItems": 2
+          }
+        }
+      },
+      "required": [
+        "of"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "allowed": {}
+          },
+          "required": [
+            "allowed"
+          ]
+        },
+        {
+          "properties": {
+            "forbidden": {}
+          },
+          "required": [
+            "forbidden"
+          ]
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "descriptionText": {
+      "description": "Section 2.6 text of a description: a string, or an object keyed by language tag (section 2.7) whose values are strings.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/languageTag"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "description": {
+      "description": "Section 2.6 description: a text, or an object of named variants recognised by its member \"default\"; each variant is a text, false (no description, no fallback) or null (falls back on \"default\").",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/descriptionText"
+        },
+        {
+          "type": "object",
+          "required": [
+            "default"
+          ],
+          "properties": {
+            "default": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/descriptionText"
+                },
+                {
+                  "const": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/descriptionText"
+              },
+              {
+                "const": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "scheme": {
+      "description": "Section 9.7 take-back scheme code of an eco line: capital letters, digits and hyphens.",
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9-]{0,63}$"
+    },
+    "taxCategory": {
+      "description": "Section 9.8 tax category of a line: a short code, recommended standard, reduced or exempt.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "measure": {
+      "description": "Section 6.1 measure: a computed quantity with its unit.",
+      "type": "object",
+      "properties": {
+        "unit": {
+          "$ref": "#/$defs/unitCode"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "required": [
+        "unit",
+        "value"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "measures": {
+      "description": "Section 6.1 measures of a product or block: measure id -> measure.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/measure"
+      }
+    },
+    "visual": {
+      "description": "Sections 4 and 12.1 visual descriptor: type, supplier and model are literal texts, every other member is a free parameter (strings are expressions).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*$"
+        },
+        "supplier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fidelity": {
+          "description": "Section 12.1 what the author guarantees of the visual data (literal).",
+          "enum": [
+            "realistic",
+            "similar",
+            "example"
+          ]
+        }
+      }
+    },
+    "performance": {
+      "description": "Section 4.5 performance: a stated characteristic of the configured product (number, text or null), not aggregated.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "value": {
+          "$ref": "#/$defs/expression"
+        },
+        "unit": {
+          "$ref": "#/$defs/unitCode"
+        },
+        "unitText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "standard": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "performances": {
+      "description": "Section 4.5 performances of a product or block: performance id -> performance.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/performance"
+      }
+    },
+    "staticCertification": {
+      "description": "Section 4.6 certification of the supplier or of a range: static, no `when`.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "scheme": {
+          "$ref": "#/$defs/scheme"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "reference": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "level": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "validTo": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        },
+        "url": {
+          "$ref": "#/$defs/nonEmptyString"
+        }
+      },
+      "required": [
+        "id",
+        "scheme"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "certification": {
+      "description": "Section 4.6 certification of a product or block: applies when `when` is absent or true.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "scheme": {
+          "$ref": "#/$defs/scheme"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "reference": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "level": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "validTo": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "media": {
+          "$ref": "#/$defs/media"
+        },
+        "url": {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        }
+      },
+      "required": [
+        "id",
+        "scheme"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "staticCertifications": {
+      "description": "Section 4.6 certifications of the supplier or of a range.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/staticCertification"
+      }
+    },
+    "certifications": {
+      "description": "Section 4.6 certifications of a product or block.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/certification"
+      }
+    },
+    "countryCode": {
+      "description": "Section 2.7 country code (a market): ISO 3166-1 alpha-2 in upper case (BE, FR, GB). Not alpha-3, not numeric, not EU or UK. The membership in the list of assigned codes is checked by a validator.",
+      "type": "string",
+      "pattern": "^[A-Z]{2}$"
+    },
+    "marketRestriction": {
+      "description": "Section 3 market restriction of an item: exactly one of only (the countries where it is available) and except (the countries where it is not), the effect (mode, default: the marketMode of the tariff, else block) and an optional message (a message label, translatable).",
+      "type": "object",
+      "properties": {
+        "only": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/countryCode"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "except": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/countryCode"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "mode": {
+          "enum": [
+            "hide",
+            "block",
+            "warn"
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/label"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "only": {}
+          },
+          "required": [
+            "only"
+          ]
+        },
+        {
+          "properties": {
+            "except": {}
+          },
+          "required": [
+            "except"
+          ]
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "step": {
+      "description": "Section 5.7 step of the entry path: an ordered list of groups.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/identifier"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "groups"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "basketLine": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "kind": {
+          "enum": [
+            "fee"
+          ]
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        },
+        "price": {
+          "$ref": "#/$defs/price"
+        },
+        "discountCode": {
+          "$ref": "#/$defs/key"
+        },
+        "visibility": {
+          "enum": [
+            "customer",
+            "dealer"
+          ]
+        },
+        "showZero": {
+          "type": "boolean"
+        },
+        "net": {
+          "type": "boolean"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "taxCategory": {
+          "$ref": "#/$defs/taxCategory"
+        }
+      },
+      "required": [
+        "id",
+        "price"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false,
+      "description": "Section 9.9: a line of the basket: the members of a line without scheme and markets; its kind is fee or absent."
+    },
+    "basketRule": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        },
+        "effect": {
+          "enum": [
+            "forbid",
+            "warn",
+            "info",
+            "request"
+          ]
+        },
+        "message": {
+          "$ref": "#/$defs/label"
+        },
+        "on": {
+          "$ref": "#/$defs/identifier"
+        },
+        "showOnQuote": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "effect",
+        "message",
+        "when"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false,
+      "description": "Section 9.9: a rule of the basket: a rule with a condition `when`; `on` names a basket line."
+    }
+  }
+}

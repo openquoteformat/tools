@@ -1,0 +1,4 @@
+{ "type": "rows", "id": "pack_code", "label": { "en": "Pack codes" },
+  "columns": [ { "id": "lock", "type": "text" }, { "id": "door_type", "type": "text" }, { "id": "code", "type": "text" } ],
+  "key": ["lock", "door_type"],
+  "rows": [ ["multi_5", "*", "P5"], ["multi_3", "single", "P3"], ["multi_3", "*", "P3D"] ] }

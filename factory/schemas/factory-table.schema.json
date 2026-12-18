@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/factory-table.schema.json",
+  "title": "OpenQuote Format 0.3 - factory correspondence table",
+  "description": "Part 4 section 5: tables/*.json. A rows table of Part 1 section 7.2 with three extensions: a composite key, the key cell `*`, and `lookup` on a numeric key column. Checked by a validator (rule F6): that the length of every row is the number of columns, that the key columns exist, that the key cells are value ids of a served property.",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "rows"
+    },
+    "id": {
+      "$ref": "factory-manifest.schema.json#/$defs/slotId"
+    },
+    "label": {
+      "$ref": "tariff.schema.json#/$defs/label"
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "tariff.schema.json#/$defs/identifier"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "boolean"
+            ]
+          },
+          "lookup": {
+            "enum": [
+              "exact",
+              "ceil",
+              "floor"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false,
+        "if": {
+          "required": [
+            "lookup"
+          ],
+          "properties": {
+            "lookup": {
+              "enum": [
+                "ceil",
+                "floor"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "then": {
+          "properties": {
+            "type": {
+              "const": "number"
+            }
+          },
+          "type": "object"
+        }
+      }
+    },
+    "key": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "tariff.schema.json#/$defs/identifier"
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "tariff.schema.json#/$defs/scalar"
+        }
+      }
+    }
+  },
+  "required": [
+    "type",
+    "id",
+    "columns",
+    "key",
+    "rows"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false
+}

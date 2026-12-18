@@ -1,0 +1,13 @@
+{
+  "form": "motor-list",
+  "slots": {
+    "ref": { "scope": "order", "type": "text", "from": { "order": "order.reference" } },
+    "mark": { "scope": "entry", "type": "text", "from": { "item": "mark" }, "merge": "ignore" },
+    "qty": { "scope": "entry", "type": "number", "from": { "item": "quantity" }, "merge": "sum" },
+    "torque": { "scope": "entry", "type": "number", "from": { "value": "torque" } },
+    "brand": { "scope": "entry", "type": "text", "from": { "value": "brand", "as": "label" } },
+    "shutter_width": { "scope": "entry", "type": "number", "from": { "expr": "parent.width" } },
+    "qty_total": { "scope": "total", "type": "number", "from": { "sum": "qty" } },
+    "brand_count": { "scope": "total", "type": "number", "from": { "count": "brand" } }
+  }
+}

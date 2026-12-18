@@ -8,7 +8,12 @@
     ".": "./src/index.js",
     "./core": "./src/print.js",
     "./cli": "./src/cli.js",
-    "./functions.json": "./functions.json"
+    "./functions.json": "./functions.json",
+    "./pdf": "./src/pdf.js",
+    "./pdfdoc": "./src/pdfdoc.js",
+    "./shared/oqf-print.css": "./shared/oqf-print.css",
+    "./check": "./src/check.js",
+    "./validate": "./src/validate.js"
   },
   "bin": {
     "oqf-print": "bin/oqf-print.js"
@@ -20,9 +25,9 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "liquidjs": "^10.0.0",
     "markdown-it": "^14.0.0",
-    "pdf-lib": "^1.17.1",
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {

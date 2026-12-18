@@ -1,0 +1,26 @@
+<style>
+  .card { width: 190mm; font-size: 7pt; }
+  .card h1 { font-size: 10pt; margin: 0 0 2mm; height: 5mm; line-height: 5mm; }
+  .card table { border-collapse: collapse; table-layout: fixed; width: 189.6mm; margin-bottom: 2mm; }
+  .card td { border: .3pt solid #000; height: 7mm; padding: 0; vertical-align: middle; overflow: hidden; }
+  .card td.cap { background: #f2f2f2; padding: 0 1mm; }
+  .card td .oqf-field { display: block; }
+  .card td.boxes { padding: 0 1.5mm; }
+  .card td.boxes > * { margin-right: 4mm; }
+  .card .foot { font-size: 6pt; color: #444; margin-top: 2mm; }
+</style>
+<div class="card">
+  <h1>Entrance door card</h1>
+  <table>
+    <colgroup><col style="width:24mm"><col style="width:70.8mm"><col style="width:24mm"><col style="width:70.8mm"></colgroup>
+    <tr><td class="cap">Reference</td><td>{% slot "ref", w: 70.5, h: 6.9 %}</td><td class="cap">Mark</td><td>{% slot "mark", w: 70.5, h: 6.9 %}</td></tr>
+    <tr><td class="cap">Width (mm)</td><td>{% slot "width", w: 70.5, h: 6.9 %}</td><td class="cap">Lock code</td><td>{% slot "lock", w: 70.5, h: 6.9 %}</td></tr>
+    <tr><td class="cap">Hand</td>
+        <td class="boxes">{% pick slot: "hand", value: "left", label: "Left", image: "images/hand-left.svg", w: 4 %}{% pick slot: "hand", value: "right", label: "Right", image: "images/hand-right.svg", w: 4 %}</td>
+        <td class="cap">Options</td>
+        <td class="boxes">{% tick slot: "has_fanlight", label: "Fanlight", image: "images/fanlight.svg", w: 4 %}{% tick slot: "double", label: "Double door", w: 4 %}</td></tr>
+    <tr><td class="cap">Barrel reference</td><td colspan="3">{% slot "barrel", w: 165.3, h: 6.9 %}</td></tr>
+  </table>
+  {% codes "lock_code" %}
+  <div class="foot">Card {{ sheet.n }} / {{ sheet.of }}</div>
+</div>

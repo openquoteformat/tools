@@ -1,0 +1,46 @@
+{
+  "design": "0.3",
+  "form": "order-table",
+  "title": { "en": "Order form: renovation windows", "fr": "Bon de commande : fenêtres de rénovation" },
+  "paper": { "size": "A4", "orientation": "landscape", "margin": "10mm" },
+  "style": { "fontSize": 7, "ruleWidth": 0.3 },
+  "header": [
+    [ { "slot": "customer", "caption": "Customer", "w": 70, "h": 9 },
+      { "slot": "ref", "caption": "Reference", "w": 50, "h": 9 },
+      { "slot": "date", "caption": "Date", "w": 28, "h": 9 },
+      { "text": "Fictitious workshop. Dimensions in mm; codes explained below the table.", "h": 9 } ]
+  ],
+  "rowHeight": 7,
+  "columns": [
+    { "slot": "pos", "n": 1, "title": "Line", "w": 8, "vertical": true },
+    { "slot": "mark", "n": 2, "title": "Mark", "w": 30 },
+    { "slot": "qty", "n": 3, "title": "Quantity", "w": 9, "vertical": true },
+    { "slot": "width", "n": 4, "title": "Width", "w": 12, "vertical": true },
+    { "slot": "height", "n": 5, "title": "Height", "w": 12, "vertical": true },
+    { "slot": "w_net", "n": 6, "title": "Net width", "w": 12, "vertical": true },
+    { "slot": "h_net", "n": 7, "title": "Net height", "w": 12, "vertical": true },
+    { "slot": "size", "n": 8, "title": "Size", "w": 10 },
+    { "slot": "colour_code", "n": 9, "title": "Colour", "w": 11 },
+    { "slot": "colour", "n": 10, "title": "Finish", "w": 24, "vertical": true,
+      "values": [ { "value": "white_9016", "label": "White" }, { "value": "anthracite_7016", "label": "Anthracite" }, { "value": "special", "label": "Special" } ] },
+    { "slot": "glass_code", "n": 11, "title": "Glazing", "w": 11 },
+    { "slot": "acoustic", "n": 12, "title": "Acoustic", "w": 8, "vertical": true },
+    { "slot": "triple", "n": 13, "title": "Triple", "w": 8, "vertical": true },
+    { "slot": "wide", "n": 14, "title": "Wide", "w": 8, "vertical": true },
+    { "slot": "tall", "n": 15, "title": "Tall", "w": 8, "vertical": true },
+    { "slot": "special", "n": 16, "title": "Special RAL", "w": 8, "vertical": true },
+    { "slot": "ral", "n": 17, "title": "RAL", "w": 24 },
+    { "slot": "remark", "n": 18, "title": "Remark", "w": 42 }
+  ],
+  "groups": [
+    { "title": "Dimensions (mm)", "from": "width", "to": "h_net" },
+    { "title": "Glazing", "from": "glass_code", "to": "triple" },
+    { "title": "Checks", "from": "wide", "to": "special" }
+  ],
+  "legend": [
+    { "codes": "colour_code", "title": "Colour codes", "columns": 2 },
+    { "codes": "glass_code", "title": "Glazing codes", "columns": 2 }
+  ],
+  "footer": [ [ { "slot": "qty_total", "caption": "Total quantity", "w": 36, "h": 9 } ] ],
+  "notes": { "en": "Fictitious form for tests.\nA cell highlighted in yellow is to be completed by hand." }
+}

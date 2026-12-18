@@ -1,0 +1,4 @@
+{ "type": "rows", "id": "width_class", "label": { "en": "Width classes" },
+  "columns": [ { "id": "width", "type": "number", "lookup": "ceil" }, { "id": "size", "type": "text" } ],
+  "key": ["width"],
+  "rows": [ [1000, "S"], [1500, "M"], [2500, "L"] ] }

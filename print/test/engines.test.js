@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFArray, PDFDict, PDFRawStream, decodePDFRawStream } from '../src/pdfdoc.js';
 import { availableEngines, renderPdf, mergePdfs, ENGINES } from '../src/pdf.js';
 import { processFields } from '../src/fields.js';
 import { hasPoppler } from '../src/check.js';
@@ -74,7 +74,8 @@ const limit = (engine, name) => { const k = Object.keys(LIMITS[engine] ?? {}).fi
 
 for (const engine of ENGINES) {
   const skip = !hasSpec ? 'spec examples not found' : !available[engine] ? `engine "${engine}" not available here${engine === 'gotenberg' ? ' (set GOTENBERG_URL)' : ''}` : !poppler ? 'poppler not installed' : false;
-  describe(`engine ${engine}`, { skip }, () => {
+  // a stuck engine fails these tests after 5 minutes instead of blocking the run (the tool bounds each Chrome step too)
+  describe(`engine ${engine}`, { skip, timeout: 300000 }, () => {
     let pdf, html, pages, fieldsPdf;
     before(async () => {
       const dir = path.join(work, engine); fs.mkdirSync(dir, { recursive: true });
@@ -135,3 +136,12 @@ for (const engine of ENGINES) {
     });
   });
 }
+
+// a Chrome that does not answer in time fails the job (it is never waited for forever) and is closed
+test('Chrome: a step without answer fails within OQF_CDP_TIMEOUT', { skip: !available.chrome && 'Chrome not available here', timeout: 60000 }, () => {
+  const dir = path.join(work, 'cdp-timeout'); fs.mkdirSync(dir, { recursive: true });
+  const html = path.join(dir, 'a.html'); fs.writeFileSync(html, '<!doctype html><p>a</p>');
+  const script = `import(${JSON.stringify(path.join(HERE, '..', 'src', 'pdf.js'))}).then((m) => m.renderPdf(${JSON.stringify(html)}, ${JSON.stringify(path.join(dir, 'a.pdf'))}, { engine: 'chrome' })).then(() => console.log('RENDERED'), (e) => console.log('FAILED ' + e.message))`;
+  const out = execFileSync(process.execPath, ['-e', script], { env: { ...process.env, OQF_CDP_TIMEOUT: '5' }, encoding: 'utf8', timeout: 50000 });
+  assert.match(out, /FAILED .*no answer from Chrome after 5 ms/);
+});

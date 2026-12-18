@@ -1,0 +1,897 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openquoteformat.github.io/spec/schemas/0.3/factory-plan.schema.json",
+  "title": "OpenQuote Format 0.3 - factory plan (the filling plan of the forms of an order)",
+  "description": "Part 4 section 6: the plan that a factory planner gives for an order, a package and a request. Checked by the schema: shapes, closed lists, the closed kinds of origin. Checked by the check of Part 4 (section 11): replay of the plan, replay of the origins, coverage and conservation of the quantities.",
+  "type": "object",
+  "properties": {
+    "factory": {
+      "const": "0.3"
+    },
+    "order": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "id",
+        "sha256"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "tariff": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "tariff.schema.json#/$defs/key"
+            },
+            "version": {
+              "$ref": "tariff.schema.json#/$defs/tariffVersion"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        "factory": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "factory-manifest.schema.json#/$defs/id"
+            },
+            "version": {
+              "$ref": "tariff.schema.json#/$defs/nonEmptyString"
+            }
+          },
+          "required": [
+            "id",
+            "version"
+          ],
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "tariff",
+        "factory"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "locale": {
+          "$ref": "tariff.schema.json#/$defs/languageTag"
+        },
+        "generatedOn": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "documents": {
+          "enum": [
+            "one",
+            "per-form"
+          ]
+        }
+      },
+      "required": [
+        "locale",
+        "documents"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "forms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/formPlan"
+      }
+    },
+    "documents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "factory-manifest.schema.json#/$defs/id"
+          },
+          "forms": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "factory-manifest.schema.json#/$defs/id"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "forms"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "unserved": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "$ref": "#/$defs/unitPath"
+          },
+          "product": {
+            "$ref": "tariff.schema.json#/$defs/key"
+          },
+          "reason": {
+            "enum": [
+              "no-form",
+              "not-selected"
+            ]
+          }
+        },
+        "required": [
+          "unit",
+          "product",
+          "reason"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "todo": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "form": {
+            "$ref": "factory-manifest.schema.json#/$defs/id"
+          },
+          "unit": {
+            "$ref": "#/$defs/unitPath"
+          },
+          "slot": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/reason"
+          }
+        },
+        "required": [
+          "form",
+          "slot",
+          "reason"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          },
+          "ops": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "op": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "enum": [
+                    "no-right",
+                    "outside-form",
+                    "unknown-target",
+                    "wrong-type"
+                  ]
+                }
+              },
+              "required": [
+                "op",
+                "reason"
+              ],
+              "patternProperties": {
+                "^x-": {}
+              },
+              "additionalProperties": false
+            }
+          },
+          "log": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "failed": {
+            "description": "Present when the script failed: its error code. The declarative plan is kept (Part 4 section 7.4).",
+            "enum": [
+              "script-failed",
+              "script-timeout",
+              "script-limit",
+              "script-forbidden"
+            ]
+          }
+        },
+        "required": [
+          "script",
+          "ops",
+          "rejected",
+          "log"
+        ],
+        "patternProperties": {
+          "^x-": {}
+        },
+        "additionalProperties": false
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "forms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sheets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cells": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "todo": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unserved": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "forms",
+        "sheets",
+        "entries",
+        "cells",
+        "todo",
+        "unserved"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "factory",
+    "order",
+    "package",
+    "request",
+    "forms",
+    "documents",
+    "unserved",
+    "todo",
+    "scripts",
+    "summary"
+  ],
+  "patternProperties": {
+    "^x-": {}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$"
+    },
+    "unitPath": {
+      "description": "Part 4 section 3.3: the path of a unit, `1` for the item of line 1, `1/left_screen/0` for the first instance of the component left_screen of that item.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(/[a-z][a-z0-9_]*/[0-9]+)*$"
+    },
+    "paperToken": {
+      "$ref": "print-manifest.schema.json#/$defs/paperToken"
+    },
+    "reason": {
+      "enum": [
+        "no-value",
+        "table-miss",
+        "source-todo",
+        "script-flag",
+        "expr-null"
+      ]
+    },
+    "cell": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "filled",
+            "empty",
+            "todo"
+          ]
+        },
+        "value": {
+          "type": [
+            "string",
+            "boolean",
+            "null"
+          ]
+        },
+        "origin": {
+          "$ref": "#/$defs/origin"
+        },
+        "reason": {
+          "$ref": "#/$defs/reason"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "error": {
+          "description": "Present when the cell is a visible error (onMiss `error`): the code of the error.",
+          "enum": [
+            "table-miss",
+            "expr-error"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "value",
+        "origin"
+      ],
+      "allOf": [
+        {
+          "description": "A filled cell has a value; an empty or todo cell has none.",
+          "if": {
+            "properties": {
+              "state": {
+                "const": "filled"
+              }
+            },
+            "type": "object"
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "boolean"
+                ]
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {}
+                  },
+                  "type": "object"
+                },
+                {
+                  "required": [
+                    "hint"
+                  ],
+                  "properties": {
+                    "hint": {}
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "null"
+              },
+              "reason": {}
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          }
+        },
+        {
+          "description": "Only a todo cell has a hint.",
+          "if": {
+            "properties": {
+              "state": {
+                "const": "todo"
+              }
+            },
+            "type": "object"
+          },
+          "else": {
+            "not": {
+              "required": [
+                "hint"
+              ],
+              "properties": {
+                "hint": {}
+              },
+              "type": "object"
+            }
+          }
+        }
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    },
+    "origin": {
+      "description": "Part 4 section 6.3: the closed kinds of origin.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "order"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "item"
+            },
+            "field": {
+              "enum": [
+                "mark",
+                "quantity",
+                "line",
+                "product",
+                "orderCode"
+              ]
+            },
+            "units": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/unitPath"
+              }
+            },
+            "merge": {
+              "enum": [
+                "join",
+                "sum",
+                "first"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "field",
+            "units"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "choice"
+            },
+            "unit": {
+              "$ref": "#/$defs/unitPath"
+            },
+            "property": {
+              "$ref": "tariff.schema.json#/$defs/identifier"
+            },
+            "valueId": {
+              "$ref": "tariff.schema.json#/$defs/valueId"
+            },
+            "test": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "unit",
+            "property",
+            "valueId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "table"
+            },
+            "table": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "key": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "$ref": "tariff.schema.json#/$defs/identifier"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "column": {
+              "$ref": "tariff.schema.json#/$defs/identifier"
+            },
+            "unit": {
+              "$ref": "#/$defs/unitPath"
+            },
+            "row": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "table",
+            "key",
+            "column",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "calc"
+            },
+            "expr": {
+              "type": "string",
+              "minLength": 1
+            },
+            "inputs": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "unit": {
+              "$ref": "#/$defs/unitPath"
+            }
+          },
+          "required": [
+            "kind",
+            "expr",
+            "inputs",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "total"
+            },
+            "aggregate": {
+              "enum": [
+                "sum",
+                "count"
+              ]
+            },
+            "slot": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "over": {
+              "enum": [
+                "form",
+                "sheet"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "aggregate",
+            "slot",
+            "over"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "const"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "script"
+            },
+            "script": {
+              "$ref": "factory-manifest.schema.json#/$defs/slotId"
+            },
+            "op": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "why": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "script",
+            "op",
+            "why"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "formPlan": {
+      "type": "object",
+      "properties": {
+        "form": {
+          "$ref": "factory-manifest.schema.json#/$defs/id"
+        },
+        "layout": {
+          "enum": [
+            "table",
+            "sheet"
+          ]
+        },
+        "paper": {
+          "$ref": "#/$defs/paperToken"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/unitPath"
+          }
+        },
+        "selected": {
+          "type": "object",
+          "properties": {
+            "serves": {
+              "type": "string",
+              "pattern": "^(product|range) .+$"
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1
+            },
+            "follows": {
+              "$ref": "factory-manifest.schema.json#/$defs/id"
+            }
+          },
+          "patternProperties": {
+            "^x-": {}
+          },
+          "additionalProperties": false
+        },
+        "slots": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "text",
+                  "number",
+                  "check",
+                  "choice"
+                ]
+              },
+              "scope": {
+                "enum": [
+                  "order",
+                  "entry",
+                  "total"
+                ]
+              },
+              "label": {
+                "$ref": "tariff.schema.json#/$defs/label"
+              }
+            },
+            "required": [
+              "type",
+              "scope"
+            ],
+            "patternProperties": {
+              "^x-": {}
+            },
+            "additionalProperties": false
+          }
+        },
+        "common": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "factory-manifest.schema.json#/$defs/slotId"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/cell"
+          }
+        },
+        "sheets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "of": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "units": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "$ref": "#/$defs/unitPath"
+                      }
+                    },
+                    "cells": {
+                      "type": "object",
+                      "propertyNames": {
+                        "$ref": "factory-manifest.schema.json#/$defs/slotId"
+                      },
+                      "additionalProperties": {
+                        "$ref": "#/$defs/cell"
+                      }
+                    }
+                  },
+                  "required": [
+                    "units",
+                    "cells"
+                  ],
+                  "patternProperties": {
+                    "^x-": {}
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "blank": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "totals": {
+                "type": "object",
+                "propertyNames": {
+                  "$ref": "factory-manifest.schema.json#/$defs/slotId"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/cell"
+                }
+              }
+            },
+            "required": [
+              "n",
+              "of",
+              "entries",
+              "blank"
+            ],
+            "patternProperties": {
+              "^x-": {}
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "form",
+        "layout",
+        "paper",
+        "units",
+        "selected",
+        "slots",
+        "common",
+        "sheets"
+      ],
+      "patternProperties": {
+        "^x-": {}
+      },
+      "additionalProperties": false
+    }
+  }
+}

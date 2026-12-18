@@ -1,0 +1,27 @@
+{
+  "form": "order-table",
+  "slots": {
+    "customer": { "scope": "order", "type": "text", "label": { "en": "Customer" }, "from": { "order": "dealer.name" } },
+    "ref": { "scope": "order", "type": "text", "label": { "en": "Reference" }, "from": { "order": "order.reference" } },
+    "date": { "scope": "order", "type": "text", "label": { "en": "Date" }, "from": { "order": "order.date" } },
+    "pos": { "scope": "entry", "type": "number", "from": { "item": "line" } },
+    "mark": { "scope": "entry", "type": "text", "label": { "en": "Mark" }, "from": { "item": "mark" } },
+    "qty": { "scope": "entry", "type": "number", "label": { "en": "Qty" }, "from": { "item": "quantity" }, "merge": "sum" },
+    "width": { "scope": "entry", "type": "number", "from": { "value": "width" } },
+    "height": { "scope": "entry", "type": "number", "from": { "value": "height" } },
+    "w_net": { "scope": "entry", "type": "number", "from": { "expr": "width - 40" } },
+    "h_net": { "scope": "entry", "type": "number", "from": { "expr": "height - 40" } },
+    "size": { "scope": "entry", "type": "text", "from": { "table": "width_class", "key": "width", "column": "size" }, "onMiss": "empty" },
+    "colour_code": { "scope": "entry", "type": "text", "from": { "table": "colour_code", "key": "colour", "column": "code" }, "onMiss": "todo" },
+    "colour": { "scope": "entry", "type": "choice", "from": { "value": "colour" } },
+    "glass_code": { "scope": "entry", "type": "text", "from": { "table": "glass_code", "key": "glass", "column": "code" }, "onMiss": "todo" },
+    "acoustic": { "scope": "entry", "type": "check", "from": { "check": "glass == 'dg_acoustic_44_2'" } },
+    "triple": { "scope": "entry", "type": "check", "from": { "check": "glass == 'tg_4_12_4_12_4'" } },
+    "wide": { "scope": "entry", "type": "check", "from": { "check": "width > 2000" } },
+    "tall": { "scope": "entry", "type": "check", "from": { "check": "height > 2000" } },
+    "special": { "scope": "entry", "type": "check", "from": { "check": "colour == 'special'" } },
+    "ral": { "scope": "entry", "type": "text", "from": { "todo": "RAL to specify" }, "when": "colour == 'special'" },
+    "remark": { "scope": "entry", "type": "text", "from": { "value": "remark" } },
+    "qty_total": { "scope": "total", "type": "number", "from": { "sum": "qty" } }
+  }
+}

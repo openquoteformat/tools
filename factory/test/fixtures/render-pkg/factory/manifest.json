@@ -1,0 +1,32 @@
+{
+  "factory": "0.3",
+  "id": "render-factory",
+  "name": { "en": "Rendering test package (fictitious)", "fr": "Paquet d'essai du rendu (fictif)" },
+  "version": "1.0.0",
+  "defaultLocale": "en",
+  "locales": ["en", "fr"],
+  "target": { "tariff": "demo_factory", "versions": ">=2026.1 <2027" },
+  "page": { "size": "A4", "orientation": "portrait", "margin": "10mm" },
+  "tables": [
+    { "id": "colour_code", "path": "tables/colour_code.json" },
+    { "id": "glass_code", "path": "tables/glass_code.json" },
+    { "id": "lock_code", "path": "tables/lock_code.json" },
+    { "id": "pack_code", "path": "tables/pack_code.json" },
+    { "id": "width_class", "path": "tables/width_class.json" }
+  ],
+  "forms": [
+    { "id": "order-table", "label": { "en": "Windows, order form" }, "layout": "table",
+      "serves": { "products": ["win_reno"] },
+      "path": "forms/order-table/", "design": "design.json", "mapping": "mapping.json",
+      "page": { "size": "A4", "orientation": "landscape", "margin": "10mm" },
+      "entries": { "mode": "per-unit", "perPage": 12, "blank": "fill" },
+      "rights": ["forms.fill"] },
+    { "id": "door-card", "label": { "en": "Entrance door card" }, "layout": "sheet",
+      "serves": { "products": ["door_entry"], "level": "item" },
+      "path": "forms/door-card/", "template": "main.liquid", "mapping": "mapping.json",
+      "entries": { "mode": "per-unit" },
+      "rights": ["forms.fill"] }
+  ],
+  "output": { "documents": "one" },
+  "rights": ["forms.fill"]
+}

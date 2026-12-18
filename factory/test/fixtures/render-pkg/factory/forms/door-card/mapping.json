@@ -1,0 +1,14 @@
+{
+  "form": "door-card",
+  "slots": {
+    "ref": { "scope": "order", "type": "text", "label": { "en": "Reference" }, "from": { "order": "order.reference" } },
+    "mark": { "scope": "entry", "type": "text", "from": { "item": "mark" } },
+    "width": { "scope": "entry", "type": "number", "from": { "value": "width" } },
+    "hand": { "scope": "entry", "type": "choice", "from": { "value": "hand" } },
+    "has_fanlight": { "scope": "entry", "type": "check", "from": { "check": "fanlight == 'yes'" } },
+    "double": { "scope": "entry", "type": "check", "from": { "check": "door_type == 'double'" } },
+    "lock": { "scope": "entry", "type": "text", "from": { "table": "lock_code", "key": ["lock"], "column": "code" } },
+    "barrel": { "scope": "entry", "type": "text", "from": { "todo": "Barrel reference to specify" } },
+    "comment": { "scope": "entry", "type": "text", "from": { "value": "hand" }, "unused": true }
+  }
+}

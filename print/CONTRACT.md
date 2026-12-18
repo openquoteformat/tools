@@ -122,7 +122,7 @@ Every class that does not start with `oqf-` is the author's own (`class: "house"
 | `data-oqf-error` | on an error: its code (§5.6) |
 | `data-property` | the property of a swatch |
 | `data-value` | the value of a swatch cell |
-| `data-oqf-field` | a form field (§11.3) |
+| `data-oqf-field` | a form field (§11.3); its JSON may carry `checked`, `selected` and `readonly` (pre-set box, radio or list; read-only of any type); the PDF step uses @cantoo/pdf-lib, one-line text is 10 pt unless `fontSize` is given, several lines are sized automatically (at most 9 pt) |
 | `data-oqf-calc` | its calculation |
 | `data-oqf-toc` | the table of contents to complete |
 | `data-oqf-token` | internal: a placeholder that never reaches the output |

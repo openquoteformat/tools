@@ -1,0 +1,47 @@
+{
+  "name": "@openquoteformat/print",
+  "version": "0.2.0-draft",
+  "description": "Print renderer for the OpenQuote Format 0.2 (Part 3): LiquidJS templates, Markdown pages, price tags that ask the reader, HTML to PDF, and a check that replays every printed amount",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/print.js",
+    "./cli": "./src/cli.js",
+    "./functions.json": "./functions.json"
+  },
+  "bin": {
+    "oqf-print": "bin/oqf-print.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2 test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "liquidjs": "^10.0.0",
+    "markdown-it": "^14.0.0",
+    "pdf-lib": "^1.17.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "peerDependencies": {
+    "@openquoteformat/reader": "*"
+  },
+  "peerDependenciesMeta": {
+    "@openquoteformat/reader": {
+      "optional": true
+    }
+  },
+  "license": "AGPL-3.0-only",
+  "files": [
+    "bin",
+    "src",
+    "models",
+    "shared",
+    "libs",
+    "functions.json",
+    "README.md",
+    "README.fr.md"
+  ]
+}

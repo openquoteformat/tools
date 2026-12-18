@@ -1,0 +1,22 @@
+{
+  "id": "base",
+  "name": "Base model",
+  "paper": "A4 portrait",
+  "language": "en",
+  "template": "price-list",
+  "footer": { "left": "", "center": "", "right": "page" },
+  "theme": {
+    "--oqf-font": "Helvetica, Arial, 'Liberation Sans', sans-serif",
+    "--oqf-size": "9pt",
+    "--oqf-small-size": "7pt",
+    "--oqf-title-size": "15pt",
+    "--oqf-line-height": "1.25",
+    "--oqf-text-color": "#222222",
+    "--oqf-footer-color": "#777777",
+    "--oqf-margin-top": "16mm",
+    "--oqf-margin-right": "12mm",
+    "--oqf-margin-bottom": "16mm",
+    "--oqf-margin-left": "12mm"
+  },
+  "show": { "cover": true, "contents": true, "options": true, "common": true }
+}

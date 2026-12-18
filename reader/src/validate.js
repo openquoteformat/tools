@@ -292,7 +292,9 @@ class Validator {
       return;
     }
     this.only(doc, ['oqf', 'include', 'tariff', 'supplier', 'discountCodes', 'ranges', 'products', 'blocks', 'tables', 'basketLines', 'basketRules'], '');
-    if (doc.oqf !== '0.1') this.err('oqf', "'oqf' must be \"0.1\"");
+    if (doc.oqf !== '0.1' && doc.oqf !== '0.2') this.err('oqf', "'oqf' must be \"0.1\" or \"0.2\"");
+    // Part 3 rule P4 (0.2 only; a 0.1 tariff keeps its free extensions): a tariff carries nothing for printing, not even in an extension member
+    if (doc.oqf === '0.2') for (const k of Object.keys(doc)) if (k.startsWith('x-print')) this.err(k, `a tariff carries no information for printing: member '${k}' is refused (rule P4)`);
     const t = doc.tariff;
     if (!isObj(t)) this.err('tariff', "'tariff' is required");
     else {

@@ -144,3 +144,12 @@ test('4.4 not an extension point: objects whose members are names chosen by the 
   assert.match(fmt(errorsOf(doc((d) => { d['y-a'] = 1; }))), /unknown member 'y-a'/);
   assert.match(fmt(errorsOf(withProduct({ lines: [{ id: 'base', kind: 'base', price: { amount: '1', 'y-a': 1 } }] }))), /unknown member 'y-a'/);
 });
+
+test('Part 3 rule P4: a 0.2 tariff refuses `print` and `x-print*` at its root; a 0.1 tariff keeps its extensions', () => {
+  const full = json(join(here, '..', '..', '..', 'spec', 'examples', 'roller-shutter', 'tariff.json')), base = { ...full, tariff: { ...full.tariff, translations: undefined } }; // no catalogue files here
+  assert.deepEqual(errorsOf({ ...base, oqf: '0.2' }), [], 'a 0.2 tariff without printing members is valid');
+  assert.deepEqual(errorsOf({ ...base, 'x-print-model': {} }), [], '0.1 keeps x-print-model');
+  assert.match(fmt(errorsOf({ ...base, oqf: '0.2', 'x-print-model': {} })), /rule P4/);
+  assert.match(fmt(errorsOf({ ...base, oqf: '0.2', print: {} })), /unknown member 'print'/);
+  assert.deepEqual(errorsOf({ ...base, oqf: '0.2', 'x-other': 1 }), [], 'other extensions stay free');
+});

@@ -1,0 +1,106 @@
+/* oqf-print.css: default styles of the output of @openquoteformat/print. The classes and the variables are those of Part 3 §4.3.
+   A supplier adapts WITHOUT editing this file:
+   1. variables: redefine the `--oqf-*` variables of §4.3 after this file (in :root or on a container);
+   2. a class passed as a parameter (`class: "house"`) and a rule in the supplier's own style sheet. */
+/* The variables of the contract (Part 3 §4.3). Each has a French alias: `--oqf-police` fills `--oqf-font` when only the alias is written. A theme or a sheet written after
+   this file wins. The page margin boxes cannot read these variables: the build writes their values itself (see build.js, `pageVars`). */
+:where(:root) {
+  --oqf-font: var(--oqf-police, "Helvetica Neue", Arial, sans-serif); --oqf-size: var(--oqf-taille, 9pt); --oqf-small-size: var(--oqf-taille-petit, 7pt);
+  --oqf-grid-size: var(--oqf-taille-grille, 8pt); --oqf-title-size: var(--oqf-taille-titre, 15pt); --oqf-footer-size: var(--oqf-taille-pied, var(--oqf-small-size)); --oqf-line-height: var(--oqf-interligne, 1.25);
+  --oqf-text-color: var(--oqf-couleur-texte, #1d2733); --oqf-accent-color: var(--oqf-couleur-accent, #0b5aa2); --oqf-title-color: var(--oqf-couleur-titre, var(--oqf-text-color)); --oqf-footer-color: var(--oqf-couleur-pied, #777777);
+  --oqf-title-weight: var(--oqf-titre-poids, 700); --oqf-title-rule: var(--oqf-filet-titre, 1px solid #bbbbbb);
+  --oqf-margin-top: var(--oqf-marge-haut, 16mm); --oqf-margin-right: var(--oqf-marge-droite, 12mm); --oqf-margin-bottom: var(--oqf-marge-bas, 16mm); --oqf-margin-left: var(--oqf-marge-gauche, 12mm);
+  --oqf-footer-left: var(--oqf-pied-gauche, 0mm); --oqf-footer-right: var(--oqf-pied-droite, 0mm); --oqf-footer-bottom: var(--oqf-pied-bas, 0mm); --oqf-gap: 4mm;
+  --oqf-grid-rule: var(--oqf-grille-filet, #6b7684); --oqf-grid-head-bg: var(--oqf-grille-fond-entete, #e6f0fa); --oqf-grid-empty: var(--oqf-grille-vide, #eceff2);
+  --oqf-zone-a: #e9edf3; --oqf-zone-b: #f7e3d3; --oqf-zone-c: #dbeaf7;
+}
+/* page breaks (Part 3 §8.4): supplied by the renderer, a model does not remove them */
+.oqf-page { break-after: page; }
+.oqf-page:last-child { break-after: auto; }
+.oqf-grid thead { display: table-header-group; }
+.oqf-grid tr { break-inside: avoid; }
+h2, h3 { break-after: avoid; }
+.oqf-keep { break-inside: avoid; }
+p { orphans: 3; widows: 3; }
+@media screen { .oqf-only-print { display: none !important; } }
+@media print { .oqf-only-screen { display: none !important; } }
+/* amounts */
+.oqf-price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.oqf-from { white-space: nowrap; }
+.oqf-from .oqf-price { font-weight: 700; color: var(--oqf-accent-color); }
+.oqf-manual { font-style: italic; }
+/* options */
+.oqf-option__price { font-weight: 600; }
+.oqf-option__form { color: var(--oqf-footer-color); font-size: .9em; }
+.oqf-option__included { color: var(--oqf-footer-color); }
+table.oqf-options { border-collapse: collapse; font-size: 8.2pt; width: 100%; }
+table.oqf-options caption { text-align: left; font-weight: 700; padding: 2pt 0; }
+table.oqf-options th, table.oqf-options td { border-bottom: .5pt solid #d9dde2; padding: 1.4pt 4pt; text-align: left; vertical-align: top; }
+table.oqf-options td:last-child, table.oqf-options th:last-child { text-align: right; }
+table.oqf-options tr { break-inside: avoid; }
+.oqf-options__note { font-size: 7.4pt; color: var(--oqf-footer-color); }
+.oqf-options-group { column-gap: 6mm; }
+/* price grid */
+.oqf-grid-figure { margin: 4pt 0; break-inside: auto; }
+table.oqf-grid { border-collapse: collapse; font-size: var(--oqf-grid-size); margin: 4pt 0; font-family: var(--oqf-font); }
+table.oqf-grid caption { text-align: left; font-weight: 700; padding: 2pt 0; break-after: avoid; }
+table.oqf-grid th, table.oqf-grid td { border: .6pt solid var(--oqf-grid-rule); padding: 1.2pt 5pt; text-align: right; min-width: 9mm; }
+table.oqf-grid thead { display: table-header-group; } /* header row repeated on every page */
+table.oqf-grid tr { break-inside: avoid; }
+.oqf-grid__corner { background: var(--oqf-accent-color); color: #fff; text-align: center !important; font-weight: 600; }
+.oqf-grid__head, .oqf-grid__row, .oqf-grid__group { background: var(--oqf-grid-head-bg); font-weight: 700; text-align: center !important; }
+.oqf-grid__cell--empty { background: var(--oqf-grid-empty); }
+.oqf-grid__cell--hl { background: #fff2b3; font-weight: 700; outline: 1.4pt solid #d99a00; outline-offset: -1.4pt; }
+.oqf-grid__sep-r { border-right: 1.6pt solid var(--oqf-accent-color); }
+.oqf-grid__sep-b { border-bottom: 1.6pt solid var(--oqf-accent-color); }
+.oqf-grid__tint-c, .oqf-grid__tint-r { background: #f4f7fb; }
+.oqf-grid__zone-a { background: var(--oqf-zone-a); } .oqf-grid__zone-b { background: var(--oqf-zone-b); } .oqf-grid__zone-c { background: var(--oqf-zone-c); }
+table.oqf-grid.oqf-grid--large { font-size: calc(var(--oqf-grid-size) * .85); }
+table.oqf-grid.oqf-grid--large th, table.oqf-grid.oqf-grid--large td { padding: .8pt 2.5pt; min-width: 6mm; }
+table.oqf-grid.oqf-grid--xl { font-size: calc(var(--oqf-grid-size) * .68); }
+table.oqf-grid.oqf-grid--xl th, table.oqf-grid.oqf-grid--xl td { padding: .5pt 1.2pt; min-width: 0; }
+table.oqf-grid.oqf-grid--xxl { font-size: calc(var(--oqf-grid-size) * .55); }
+table.oqf-grid.oqf-grid--xxl th, table.oqf-grid.oqf-grid--xxl td { padding: .3pt .8pt; min-width: 0; }
+.oqf-grid-figure--dense table.oqf-grid { font-size: calc(var(--oqf-grid-size) * .825); }
+.oqf-grid-figure--dense table.oqf-grid th, .oqf-grid-figure--dense table.oqf-grid td { padding: .5pt 2.4pt; min-width: 6.5mm; }
+.oqf-grid-figure--zebra tbody tr:nth-child(even) td { background: #f7f9fb; }
+.oqf-grid-figure--duo { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; align-items: start; }
+.oqf-grid-figure__legend, .oqf-grid__legend { font-size: 7.4pt; color: var(--oqf-footer-color); margin: 2pt 0 0; }
+/* legend of cells, markers, swatches */
+.oqf-legend-cells { display: flex; gap: 8pt; font-size: 7.4pt; color: var(--oqf-footer-color); }
+.oqf-legend-cells__sample { display: inline-block; width: 8pt; height: 8pt; border: .5pt solid var(--oqf-grid-rule); vertical-align: middle; margin-right: 2pt; }
+.oqf-banner { display: inline-block; padding: 1pt 6pt; background: var(--oqf-accent-color); color: #fff; font-weight: 700; }
+.oqf-banner--turquoise { background: #1aa6a6; }
+.oqf-dot { display: inline-block; width: 7pt; height: 7pt; border-radius: 50%; background: var(--oqf-accent-color); vertical-align: middle; }
+.oqf-dot--pink { background: #e0568f; }
+.oqf-new { color: #b3261e; font-weight: 700; text-transform: uppercase; font-size: .8em; }
+.oqf-noteref, .oqf-star { vertical-align: super; font-size: .7em; }
+.oqf-swatch { list-style: none; display: grid; grid-template-columns: repeat(var(--oqf-columns, 4), 1fr); gap: 2mm; padding: 0; }
+.oqf-swatch__dot { display: inline-block; width: 6mm; height: 6mm; border: 1px solid #999; vertical-align: middle; margin-right: 2mm; }
+.oqf-swatch__dot--neutral { background: #ddd; }
+/* worked example and explanation */
+.oqf-example { border: 1pt solid var(--oqf-accent-color); background: #fbfdff; padding: 4pt 7pt; margin: 5pt 0; break-inside: avoid; }
+.oqf-example__title { margin: 0 0 3pt; font-weight: 600; }
+table.oqf-example__lines { border-collapse: collapse; width: 100%; font-size: 8.4pt; }
+table.oqf-example__lines td, table.oqf-example__lines th { padding: 1.2pt 3pt; border-bottom: .5pt solid #d9dde2; text-align: left; }
+table.oqf-example__lines td.oqf-price { text-align: right; }
+.oqf-example__total th, .oqf-example__total td { font-weight: 700; border-top: 1pt solid var(--oqf-accent-color); border-bottom: 0; }
+.oqf-example__eco { font-size: 7.4pt; color: var(--oqf-footer-color); }
+.oqf-explain { font-size: 8.2pt; color: var(--oqf-text-color); break-inside: avoid; }
+.oqf-explain p { margin: 2pt 0; }
+/* images, QR, callouts (::: blocks of Markdown pages) */
+.oqf-image--missing img { opacity: .85; }
+.oqf-qr { vertical-align: middle; }
+.oqf-callout { border: 1pt solid var(--oqf-grid-rule); padding: 4pt 7pt; margin: 4pt 0; break-inside: avoid; }
+.oqf-callout__title { font-weight: 700; margin: 0 0 2pt; }
+.oqf-columns-md { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(var(--oqf-gap) * 1.5); }
+/* errors: visible in red, on screen and on paper */
+.oqf-error { border: 1.5pt solid #b3261e; background: #fdecea; color: #b3261e; padding: 3pt 6pt; margin: 3pt 0; font-size: 8pt; }
+.oqf-error--inline { display: inline-block; margin: 0; padding: 0 3pt; }
+/* form field: the zone has the requested size; the anchor `oqf-field:name` covers it (PDF link annotation turned into a real field by `oqf print fields`) */
+.oqf-field { position: relative; display: inline-block; vertical-align: middle; }
+.oqf-anchor { position: absolute; inset: 0; display: block; } /* covers the zone: gives the PDF a link annotation of the right rectangle */
+.oqf-field input, .oqf-field select, .oqf-field textarea { width: 100%; height: 100%; box-sizing: border-box; font: inherit; }
+/* page number references written by the second pass */
+.oqf-pgref { color: inherit; text-decoration: none; }
+@media screen { .oqf-pgsuite { display: none; } }

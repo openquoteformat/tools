@@ -1,0 +1,6 @@
+{
+  "note": "Libraries embedded in the package, never loaded from an address. Each file is checked against its sha256 before use.",
+  "libs": [
+    { "name": "pagedjs", "version": "0.4.3", "license": "MIT", "file": "paged.polyfill.min.js", "licenseFile": "pagedjs-LICENSE.md", "sha256": "f44e35a6d5106d819c3415fd38591de04d3834343c14e50a562b84257e204692", "source": "npm package pagedjs, dist/paged.polyfill.min.js" }
+  ]
+}

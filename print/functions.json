@@ -1,0 +1,3791 @@
+{
+  "$schema": "functions.schema.json",
+  "oqfFunctions": "0.2",
+  "license": "CC0-1.0",
+  "description": {
+    "en": "Catalogue of the filters and tags of the print templates (OpenQuote Format 0.2, Part 3, Annex A). Names are English; each function has a French alias, accepted everywhere. Generated reference: spec/0.2/en/annex-a-functions.md.",
+    "fr": "Catalogue des filtres et balises des gabarits d'impression (OpenQuote Format 0.2, partie 3, annexe A). Les noms sont anglais ; chaque fonction a un alias français, accepté partout. Référence générée : spec/0.2/fr/annex-a-functions.fr.md."
+  },
+  "formats": [
+    "euros",
+    "per_m2",
+    "per_lm",
+    "mm",
+    "m",
+    "percent",
+    "number"
+  ],
+  "sources": {
+    "products": {
+      "en": "Ids, article codes and labels of the products of the tariff.",
+      "fr": "Identifiants, codes article et libellés des produits du tarif."
+    },
+    "article-codes": {
+      "en": "Every known article code: products (`orderCode`) and values (`code`).",
+      "fr": "Tous les codes article connus : produits (`orderCode`) et valeurs (`code`)."
+    },
+    "properties": {
+      "en": "Properties of a product (depends on `product`).",
+      "fr": "Propriétés d'un produit (dépend de `product`)."
+    },
+    "values": {
+      "en": "Values of a chosen property (depends on `product` and on the property).",
+      "fr": "Valeurs d'une propriété choisie (dépend de `product` et de la propriété)."
+    },
+    "option-paths": {
+      "en": "Every path \"product.property.value\" of the tariff.",
+      "fr": "Tous les chemins « produit.propriété.valeur » du tarif."
+    },
+    "dimensions": {
+      "en": "Values of the width and of the height of the price table of the product (depends on `product`).",
+      "fr": "Valeurs de largeur et de hauteur du tableau de prix du produit (dépend de `product`)."
+    },
+    "assignments": {
+      "en": "Pairs \"property=value\" possible for a product.",
+      "fr": "Couples « propriété=valeur » possibles pour un produit."
+    },
+    "formats": {
+      "en": "Formats of an amount: euros, per_m2, per_lm, mm, m, percent, number.",
+      "fr": "Formats de montant : euros, per_m2, per_lm, mm, m, percent, number."
+    },
+    "css-classes": {
+      "en": "The `oqf-*` classes of the contract (Part 3 §4.3) and the classes the model declares.",
+      "fr": "Les classes `oqf-*` du contrat (partie 3 §4.3) et les classes que le modèle déclare."
+    }
+  },
+  "functions": [
+    {
+      "name": "product",
+      "aliases": {
+        "fr": "produit"
+      },
+      "kind": "filter",
+      "category": "find",
+      "summary": {
+        "en": "Finds a product of the tariff by its id, its article code or its label. Printed alone, it writes its label. It gives an object: `id`, `code`, `label`, `technical_label`, `dimensions`, `ranges`, `properties`.",
+        "fr": "Trouve un produit du tarif par son identifiant, son code article ou son libellé. Écrit seul, il s'affiche comme son libellé. Il donne un objet : `id`, `code`, `label`, `technical_label`, `dimensions`, `ranges`, `properties`."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "What is looked for (text).",
+            "fr": "Ce qu'on cherche (texte)."
+          },
+          "values": {
+            "source": "products"
+          },
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "object",
+        "description": {
+          "en": "The product object; printed, its label (level `simple`).",
+          "fr": "L'objet produit ; écrit, son libellé (niveau `simple`)."
+        }
+      },
+      "examples": [
+        {
+          "id": "product-label",
+          "title": {
+            "en": "The label of a product.",
+            "fr": "Le libellé d'un produit."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | product }}",
+          "output": {
+            "en": "Roller shutter for an existing window, 37 mm slats",
+            "fr": "Volet roulant pour une fenêtre existante, lames de 37 mm"
+          }
+        },
+        {
+          "id": "product-fields",
+          "title": {
+            "en": "Fields of the object, found by its article code.",
+            "fr": "Champs de l'objet, trouvé par son code article."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% assign p = \"VR37\" | product %}{{ p.id }}",
+          "output": {
+            "en": "vr_alu37",
+            "fr": "vr_alu37"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "article",
+      "aliases": {
+        "fr": "article"
+      },
+      "kind": "filter",
+      "category": "find",
+      "summary": {
+        "en": "Finds an item by its ARTICLE CODE: a product (the literal part of its `orderCode`, before the first placeholder) or a value of a property (its `code`). A code of the form \"CODE-WIDTHxHEIGHT\" also gives the dimensions. It gives an object: `type`, `code`, `label`, `product`, `property`, `value`, `width`, `height`.",
+        "fr": "Trouve un article par son CODE ARTICLE : un produit (la partie littérale de son `orderCode`, avant le premier paramètre) ou une valeur de propriété (son `code`). Un code de la forme « CODE-LARGEURxHAUTEUR » donne aussi les dimensions. Il donne un objet : `type`, `code`, `label`, `product`, `property`, `value`, `width`, `height`."
+      },
+      "parameters": [
+        {
+          "name": "code",
+          "aliases": {
+            "fr": "code"
+          },
+          "type": "article-code",
+          "summary": {
+            "en": "The article code.",
+            "fr": "Le code article."
+          },
+          "values": {
+            "source": "article-codes"
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "object",
+        "description": {
+          "en": "The article object; printed, its label.",
+          "fr": "L'objet article ; écrit, son libellé."
+        }
+      },
+      "examples": [
+        {
+          "id": "article-label",
+          "title": {
+            "en": "The label of a product from its code.",
+            "fr": "Le libellé d'un produit d'après son code."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"VR37\" | article }}",
+          "output": {
+            "en": "Roller shutter for an existing window, 37 mm slats",
+            "fr": "Volet roulant pour une fenêtre existante, lames de 37 mm"
+          }
+        },
+        {
+          "id": "article-dimensions",
+          "title": {
+            "en": "The dimensions read in the code.",
+            "fr": "Les dimensions lues dans le code."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% assign a = \"VR37-1200x1500\" | article %}{{ a.width }} x {{ a.height }}",
+          "output": {
+            "en": "1200 x 1500",
+            "fr": "1200 x 1500"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "label",
+      "aliases": {
+        "fr": "libelle"
+      },
+      "kind": "filter",
+      "category": "find",
+      "summary": {
+        "en": "The readable label of a product, of an article or of an option path \"product.property.value\", in the language of the document (level `simple`).",
+        "fr": "Le libellé lisible d'un produit, d'un article ou d'un chemin d'option « produit.propriété.valeur », dans la langue du document (niveau `simple`)."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "product-or-option",
+          "summary": {
+            "en": "Product, article code or option path.",
+            "fr": "Produit, code article ou chemin d'option."
+          },
+          "values": {
+            "source": "option-paths"
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The label.",
+          "fr": "Le libellé."
+        }
+      },
+      "examples": [
+        {
+          "id": "label-option",
+          "title": {
+            "en": "The label of a value.",
+            "fr": "Le libellé d'une valeur."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37.operation.radio\" | label }}",
+          "output": {
+            "en": "Motor with a remote control",
+            "fr": "Moteur avec télécommande"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "exists",
+      "aliases": {
+        "fr": "existe"
+      },
+      "kind": "filter",
+      "category": "find",
+      "summary": {
+        "en": "True when the product, the article code or the option path exists in the tariff (for an `{% if %}`).",
+        "fr": "Vrai quand le produit, le code article ou le chemin d'option existe dans le tarif (pour un `{% if %}`)."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "text",
+          "summary": {
+            "en": "What is looked for.",
+            "fr": "Ce qu'on cherche."
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "boolean",
+        "description": {
+          "en": "`true` or `false`.",
+          "fr": "`true` ou `false`."
+        }
+      },
+      "examples": [
+        {
+          "id": "exists-if",
+          "title": {
+            "en": "A test of existence.",
+            "fr": "Un test d'existence."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% if \"vr_alu37.operation.radio\" | exists %}yes{% else %}no{% endif %}",
+          "output": {
+            "en": "yes",
+            "fr": "yes"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "amount",
+      "aliases": {
+        "fr": "montant"
+      },
+      "kind": "filter",
+      "category": "price",
+      "summary": {
+        "en": "The price of a product (its unit total, Part 1 §12) for dimensions and choices, computed by the reader. Alone it is the decimal text (\"388.00\"), usable in a comparison or a sum; formatted by `euros`, `number` or another format filter it becomes a MARKED element (`data-amount`, `data-product`, `data-input`, `data-via=\"filter\"`) that the check replays and counts in `filters.amounts`.",
+        "fr": "Le prix d'un produit (son total unitaire, partie 1 §12) pour des dimensions et des choix, calculé par le lecteur. Seul, c'est le texte décimal (« 388.00 »), utilisable dans une comparaison ou une somme ; formaté par `euros`, `number` ou un autre filtre de format, il devient un élément MARQUÉ (`data-amount`, `data-product`, `data-input`, `data-via=\"filter\"`) que le contrôle rejoue et compte dans `filters.amounts`."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          },
+          "position": 0
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 1
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 2
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          },
+          "position": 3
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "A decimal text (\"388.00\"); formatted, a marked `<span class=\"oqf-price\" data-oqf=\"filter\">`.",
+          "fr": "Un texte décimal (« 388.00 ») ; formaté, un `<span class=\"oqf-price\" data-oqf=\"filter\">` marqué."
+        }
+      },
+      "examples": [
+        {
+          "id": "amount-decimal",
+          "title": {
+            "en": "The decimal text of the price.",
+            "fr": "Le texte décimal du prix."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | amount: width: 1200, height: 1500 }}",
+          "output": {
+            "en": "199.00",
+            "fr": "199.00"
+          }
+        },
+        {
+          "id": "amount-euros",
+          "title": {
+            "en": "With a choice, formatted.",
+            "fr": "Avec un choix, mis en forme."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | amount: width: 1200, height: 1500, operation: \"radio\" | euros }}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"388.00\" data-via=\"filter\">388.00 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"388.00\" data-via=\"filter\">388,00 €</span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "minimum",
+      "aliases": {
+        "fr": "minimum"
+      },
+      "kind": "filter",
+      "category": "price",
+      "summary": {
+        "en": "The smallest base price of a product (the amount of its line `base`), the one of \"from\". Fixing a dimension or a choice narrows the search. Formatted by a format filter it is a marked element, replayed by the check (as for `amount`).",
+        "fr": "Le plus petit prix de base d'un produit (le montant de sa ligne `base`), celui de « à partir de ». Fixer une dimension ou un choix restreint la recherche. Formaté par un filtre de format, c'est un élément marqué, rejoué par le contrôle (comme pour `amount`)."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          },
+          "position": 0
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 1
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 2
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          },
+          "position": 3
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "A decimal text (\"388.00\"); formatted, a marked `<span class=\"oqf-price\" data-oqf=\"filter\">`.",
+          "fr": "Un texte décimal (« 388.00 ») ; formaté, un `<span class=\"oqf-price\" data-oqf=\"filter\">` marqué."
+        }
+      },
+      "examples": [
+        {
+          "id": "minimum-all",
+          "title": {
+            "en": "The smallest base price of the grid.",
+            "fr": "Le plus petit prix de base de la grille."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | minimum }}",
+          "output": {
+            "en": "150.00",
+            "fr": "150.00"
+          }
+        },
+        {
+          "id": "minimum-width",
+          "title": {
+            "en": "With the width fixed at 2000.",
+            "fr": "Avec la largeur fixée à 2000."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | minimum: width: 2000 | euros }}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":2000,\"height\":1000}' data-amount=\"226.00\" data-via=\"filter\">226.00 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":2000,\"height\":1000}' data-amount=\"226.00\" data-via=\"filter\">226,00 €</span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "surcharge",
+      "aliases": {
+        "fr": "valeur"
+      },
+      "kind": "filter",
+      "category": "price",
+      "summary": {
+        "en": "The surcharge of an option \"product.property.value\" (the amount of its line) for dimensions and choices. Alone a decimal text; formatted by a format filter, a marked element replayed by the check (as for `amount`).",
+        "fr": "La plus-value d'une option « produit.propriété.valeur » (le montant de sa ligne) pour des dimensions et des choix. Seule, un texte décimal ; formatée par un filtre de format, un élément marqué rejoué par le contrôle (comme pour `amount`)."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "aliases": {
+            "fr": "chemin"
+          },
+          "type": "option-path",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "Path \"product.property.value\" (first value, without a name, or `path:`).",
+            "fr": "Chemin « produit.propriété.valeur » (première valeur, sans nom, ou `path:`)."
+          },
+          "values": {
+            "source": "option-paths"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 1
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          },
+          "position": 2
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          },
+          "position": 3
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "A decimal text (\"388.00\"); formatted, a marked `<span class=\"oqf-price\" data-oqf=\"filter\">`.",
+          "fr": "Un texte décimal (« 388.00 ») ; formaté, un `<span class=\"oqf-price\" data-oqf=\"filter\">` marqué."
+        }
+      },
+      "examples": [
+        {
+          "id": "surcharge-fixed",
+          "title": {
+            "en": "A fixed surcharge.",
+            "fr": "Une plus-value fixe."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37.operation.radio\" | surcharge: width: 1200, height: 1500 | euros }}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\" data-via=\"filter\">189.00 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\" data-via=\"filter\">189,00 €</span>"
+          }
+        },
+        {
+          "id": "surcharge-percent",
+          "title": {
+            "en": "A surcharge that is a percentage of the base price.",
+            "fr": "Une plus-value qui est un pourcentage du prix de base."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37.slat_color.grey\" | surcharge: width: 1200, height: 1500 | euros }}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\" data-via=\"filter\">15.92 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"filter\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\" data-via=\"filter\">15,92 €</span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "euros",
+      "aliases": {
+        "fr": "euros"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "An amount in euros, with the separators of the language of the document and a no-break space before the symbol.",
+        "fr": "Un montant en euros, avec les séparateurs de la langue du document et une espace insécable avant le symbole."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        },
+        {
+          "name": "short",
+          "aliases": {
+            "fr": "court"
+          },
+          "type": "boolean",
+          "default": false,
+          "position": 1,
+          "summary": {
+            "en": "\"790 €\" instead of \"790.00 €\" when the cents are zero.",
+            "fr": "« 790 € » au lieu de « 790,00 € » quand les centimes sont nuls."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "euros-long",
+          "title": {
+            "en": "A thousand separator.",
+            "fr": "Un séparateur de milliers."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 1027.76 | euros }}",
+          "output": {
+            "en": "1,027.76 €",
+            "fr": "1 027,76 €"
+          }
+        },
+        {
+          "id": "euros-short",
+          "title": {
+            "en": "Short form without cents.",
+            "fr": "Forme courte sans centimes."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 790 | euros: true }}",
+          "output": {
+            "en": "790 €",
+            "fr": "790 €"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "per_m2",
+      "aliases": {
+        "fr": "au_m2"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "An amount per square metre.",
+        "fr": "Un montant au mètre carré."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        },
+        {
+          "name": "short",
+          "aliases": {
+            "fr": "court"
+          },
+          "type": "boolean",
+          "default": false,
+          "position": 1,
+          "summary": {
+            "en": "\"790 €\" instead of \"790.00 €\" when the cents are zero.",
+            "fr": "« 790 € » au lieu de « 790,00 € » quand les centimes sont nuls."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "per-m2",
+          "title": {
+            "en": "A rate per m².",
+            "fr": "Un tarif au m²."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 38 | per_m2 }}",
+          "output": {
+            "en": "38.00 €/m²",
+            "fr": "38,00 €/m²"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "per_lm",
+      "aliases": {
+        "fr": "par_ml"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "An amount per linear metre (\"€/lm\" in English, \"€/ml\" in French).",
+        "fr": "Un montant au mètre linéaire (« €/lm » en anglais, « €/ml » en français)."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        },
+        {
+          "name": "short",
+          "aliases": {
+            "fr": "court"
+          },
+          "type": "boolean",
+          "default": false,
+          "position": 1,
+          "summary": {
+            "en": "\"790 €\" instead of \"790.00 €\" when the cents are zero.",
+            "fr": "« 790 € » au lieu de « 790,00 € » quand les centimes sont nuls."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "per-lm",
+          "title": {
+            "en": "A rate per linear metre.",
+            "fr": "Un tarif au mètre linéaire."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 12.5 | per_lm }}",
+          "output": {
+            "en": "12.50 €/lm",
+            "fr": "12,50 €/ml"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "mm",
+      "aliases": {
+        "fr": "mm"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "A length in millimetres.",
+        "fr": "Une longueur en millimètres."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "mm",
+          "title": {
+            "en": "Millimetres.",
+            "fr": "Millimètres."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 1200 | mm }}",
+          "output": {
+            "en": "1,200 mm",
+            "fr": "1 200 mm"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "m",
+      "aliases": {
+        "fr": "m"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "Millimetres converted to metres.",
+        "fr": "Des millimètres convertis en mètres."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "m",
+          "title": {
+            "en": "Metres.",
+            "fr": "Mètres."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 1200 | m }}",
+          "output": {
+            "en": "1.2 m",
+            "fr": "1,2 m"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "percent",
+      "aliases": {
+        "fr": "pourcent"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "A percentage, with only the decimals it needs.",
+        "fr": "Un pourcentage, avec seulement les décimales utiles."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "percent",
+          "title": {
+            "en": "A percentage.",
+            "fr": "Un pourcentage."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 12.5 | percent }}",
+          "output": {
+            "en": "12.5 %",
+            "fr": "12,5 %"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "number",
+      "aliases": {
+        "fr": "nombre"
+      },
+      "kind": "filter",
+      "category": "format",
+      "summary": {
+        "en": "A number with the separators of the language, and a number of decimals.",
+        "fr": "Un nombre avec les séparateurs de la langue, et un nombre de décimales."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "number",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "The number to format (decimal text of the reader, or a number).",
+            "fr": "Le nombre à formater (texte décimal du lecteur, ou nombre)."
+          }
+        },
+        {
+          "name": "decimals",
+          "aliases": {
+            "fr": "decimales"
+          },
+          "type": "integer",
+          "default": 2,
+          "position": 1,
+          "summary": {
+            "en": "Number of decimals.",
+            "fr": "Nombre de décimales."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The formatted text.",
+          "fr": "Le texte mis en forme."
+        }
+      },
+      "examples": [
+        {
+          "id": "number",
+          "title": {
+            "en": "Two decimals.",
+            "fr": "Deux décimales."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ 1242.5 | number: 2 }}",
+          "output": {
+            "en": "1,242.50",
+            "fr": "1 242,50"
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "explain",
+      "aliases": {
+        "fr": "explication"
+      },
+      "kind": "filter",
+      "category": "explain",
+      "summary": {
+        "en": "A plain sentence that explains how the price of a product or of an option is formed, written from the price forms of the tariff (Part 3 §7.6). Text without markup.",
+        "fr": "Une phrase en clair qui explique comment se forme le prix d'un produit ou d'une option, écrite depuis les formes de prix du tarif (partie 3 §7.6). Texte sans balise."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "product-or-option",
+          "summary": {
+            "en": "Product, article code or option path.",
+            "fr": "Produit, code article ou chemin d'option."
+          },
+          "values": {
+            "source": "option-paths"
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The sentence.",
+          "fr": "La phrase."
+        }
+      },
+      "examples": [
+        {
+          "id": "explain-filter-product",
+          "title": {
+            "en": "How the base price is formed.",
+            "fr": "Comment se forme le prix de base."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37\" | explain }}",
+          "output": {
+            "en": "The price is read in a table by height and width. A dimension between two values of the table takes the higher one.",
+            "fr": "Le prix se lit dans un tableau selon la hauteur et la largeur. Une dimension comprise entre deux valeurs du tableau prend la valeur supérieure."
+          }
+        },
+        {
+          "id": "explain-filter-option",
+          "title": {
+            "en": "How a rate per area is applied.",
+            "fr": "Comment s'applique un tarif à la surface."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"vr_alu37.insect_screen\" | explain }}",
+          "output": {
+            "en": "38.00 € per m², area rounded up to the next 0.5 m², minimum charged 1 m².",
+            "fr": "38,00 € le m², surface arrondie au 0,5 m² supérieur, minimum facturé 1 m²."
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "explain",
+      "aliases": {
+        "fr": "explication"
+      },
+      "kind": "tag",
+      "category": "explain",
+      "summary": {
+        "en": "The explanation of a price in a paragraph block: the sentences of `explain`, one paragraph each. When the price form is a formula, the tag does not invent a sentence: it refers to an example.",
+        "fr": "L'explication d'un prix en bloc de paragraphes : les phrases de `explain`, un paragraphe chacune. Quand la forme de prix est une formule, la balise n'invente pas de phrase : elle renvoie à un exemple."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "aliases": {
+            "fr": "chemin"
+          },
+          "type": "product-or-option",
+          "summary": {
+            "en": "Product, article code or option path (first value, or `product:`).",
+            "fr": "Produit, code article ou chemin d'option (première valeur, ou `product:`)."
+          },
+          "values": {
+            "source": "option-paths"
+          },
+          "position": 0
+        },
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": false,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `div` with the paragraphs.",
+          "fr": "Un `div` avec les paragraphes."
+        },
+        "classes": [
+          "oqf-explain"
+        ]
+      },
+      "examples": [
+        {
+          "id": "explain-tag",
+          "title": {
+            "en": "The explanation of the base price.",
+            "fr": "L'explication du prix de base."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% explain \"vr_alu37\" %}",
+          "output": {
+            "en": "<div class=\"oqf-explain\" data-oqf=\"explain\"><p>The price is read in a table by height and width. A dimension between two values of the table takes the higher one.</p></div>",
+            "fr": "<div class=\"oqf-explain\" data-oqf=\"explain\"><p>Le prix se lit dans un tableau selon la hauteur et la largeur. Une dimension comprise entre deux valeurs du tableau prend la valeur supérieure.</p></div>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read"
+      ]
+    },
+    {
+      "name": "example",
+      "aliases": {
+        "fr": "exemple"
+      },
+      "kind": "tag",
+      "category": "explain",
+      "summary": {
+        "en": "A worked example: the price lines and the total, evaluated by the reader for a given input, never written by hand. Lines of kind `eco` come after the total (Part 1 §9.7). A composite product shows one row per component, after its own lines (the total of the instance, marked with `data-component`), so that the rows add up to the total.",
+        "fr": "Un exemple de calcul : les lignes de prix et le total, évalués par le lecteur pour une saisie donnée, jamais écrits à la main. Les lignes de nature `eco` viennent après le total (partie 1 §9.7). Un produit composé montre une ligne par composant, après ses propres lignes (le total de l'instance, marqué `data-component`), de sorte que les lignes s'additionnent au total."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "article",
+          "aliases": {
+            "fr": "article"
+          },
+          "type": "article-code",
+          "summary": {
+            "en": "Another way to name the product: its article code, with the dimensions when it has the form \"CODE-WIDTHxHEIGHT\" (\"VR37-1200x1500\").",
+            "fr": "Autre façon de désigner le produit : son code article, avec les dimensions quand il a la forme « CODE-LARGEURxHAUTEUR » (« VR37-1200x1500 »)."
+          },
+          "values": {
+            "source": "article-codes"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "components",
+          "aliases": {
+            "fr": "composants"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices made inside the components of a composite product, \"front_wheel.rim=carbon,rear_wheel.tyre.model=road\": the first instance of each component; a component named alone (\"front_wheel=wheel\") chooses its product. They travel in `data-input` under the key `components`.",
+            "fr": "Choix faits à l'intérieur des composants d'un produit composé, « front_wheel.rim=carbon,rear_wheel.tyre.model=road » : la première instance de chaque composant ; un composant nommé seul (« front_wheel=wheel ») choisit son produit. Ils voyagent dans `data-input` sous la clé `components`."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "input",
+          "aliases": {
+            "fr": "saisie"
+          },
+          "type": "object",
+          "summary": {
+            "en": "A complete input: text \"width=1200,height=1500,…\" or a Liquid object.",
+            "fr": "Une saisie complète : texte « width=1200,height=1500,… » ou objet Liquid."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "title",
+          "aliases": {
+            "fr": "titre"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Caption or title (by default derived from the product).",
+            "fr": "Légende ou titre (par défaut tiré du produit)."
+          }
+        },
+        {
+          "name": "total",
+          "aliases": {
+            "fr": "total"
+          },
+          "type": "text",
+          "default": "Total excl. VAT",
+          "summary": {
+            "en": "Label of the total row.",
+            "fr": "Libellé de la ligne de total."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `div` with a table of lines.",
+          "fr": "Un `div` avec un tableau de lignes."
+        },
+        "classes": [
+          "oqf-example",
+          "oqf-example__title",
+          "oqf-example__lines",
+          "oqf-example__total",
+          "oqf-example__component",
+          "oqf-example__eco",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "example-full",
+          "title": {
+            "en": "A shutter with a radio motor, a remote control, grey slats and an insect screen.",
+            "fr": "Un volet avec moteur radio, télécommande, tablier gris et moustiquaire."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% example product: \"vr_alu37\", width: 2300, height: 2100, operation: \"radio\", remote: \"five\", slat_color: \"grey\", insect_screen: true %}",
+          "output": {
+            "en": "<div class=\"oqf-example\" data-oqf=\"example\"><p class=\"oqf-example__title\">Example of a calculation</p><table class=\"oqf-example__lines\"><tbody><tr><td>Roller shutter, alu 37 slats</td><td class=\"oqf-price\" data-amount=\"416.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"base\">416.00 €</td></tr><tr><td>Operation: Radio motor</td><td class=\"oqf-price\" data-amount=\"189.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"operation\">189.00 €</td></tr><tr><td>Remote control: 5 channels</td><td class=\"oqf-price\" data-amount=\"39.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"remote\">39.00 €</td></tr><tr><td>Curtain colour: Anthracite grey</td><td class=\"oqf-price\" data-amount=\"33.28\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"slat_color\">33.28 €</td></tr><tr><td>Built-in insect screen</td><td class=\"oqf-price\" data-amount=\"190.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"insect_screen\">190.00 €</td></tr><tr class=\"oqf-example__total\"><td>Total excl. VAT</td><td class=\"oqf-price\" data-amount=\"867.28\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}'>867.28 €</td></tr><tr class=\"oqf-example__eco\"><td>Eco-contribution</td><td class=\"oqf-price\" data-amount=\"2.10\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"eco\">2.10 €</td></tr></tbody></table></div>",
+            "fr": "<div class=\"oqf-example\" data-oqf=\"example\"><p class=\"oqf-example__title\">Exemple de calcul</p><table class=\"oqf-example__lines\"><tbody><tr><td>Volet roulant, lames alu 37</td><td class=\"oqf-price\" data-amount=\"416.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"base\">416,00 €</td></tr><tr><td>Manœuvre: Moteur radio</td><td class=\"oqf-price\" data-amount=\"189.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"operation\">189,00 €</td></tr><tr><td>Télécommande: 5 canaux</td><td class=\"oqf-price\" data-amount=\"39.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"remote\">39,00 €</td></tr><tr><td>Couleur du tablier: Gris anthracite</td><td class=\"oqf-price\" data-amount=\"33.28\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"slat_color\">33,28 €</td></tr><tr><td>Moustiquaire intégrée</td><td class=\"oqf-price\" data-amount=\"190.00\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"insect_screen\">190,00 €</td></tr><tr class=\"oqf-example__total\"><td>Total H.T.</td><td class=\"oqf-price\" data-amount=\"867.28\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}'>867,28 €</td></tr><tr class=\"oqf-example__eco\"><td>Éco-contribution</td><td class=\"oqf-price\" data-amount=\"2.10\" data-product=\"vr_alu37\" data-input='{\"width\":2300,\"height\":2100,\"operation\":\"radio\",\"remote\":\"five\",\"slat_color\":\"grey\",\"insect_screen\":true}' data-line=\"eco\">2,10 €</td></tr></tbody></table></div>"
+          }
+        }
+      ],
+      "short": {
+        "order": [
+          "product"
+        ]
+      },
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "price",
+      "aliases": {
+        "fr": "prix"
+      },
+      "kind": "tag",
+      "category": "price",
+      "summary": {
+        "en": "Prints the price of a product (its unit total) for dimensions and choices, computed by the reader, and marks it (`data-amount`). An amount that has no price (a dimension that cannot be made, a refused choice) becomes a visible error.",
+        "fr": "Écrit le prix d'un produit (son total unitaire) pour des dimensions et des choix, calculé par le lecteur, et le marque (`data-amount`). Un montant sans prix (dimension non réalisable, choix refusé) devient une erreur visible."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "article",
+          "aliases": {
+            "fr": "article"
+          },
+          "type": "article-code",
+          "summary": {
+            "en": "Another way to name the product: its article code, with the dimensions when it has the form \"CODE-WIDTHxHEIGHT\" (\"VR37-1200x1500\").",
+            "fr": "Autre façon de désigner le produit : son code article, avec les dimensions quand il a la forme « CODE-LARGEURxHAUTEUR » (« VR37-1200x1500 »)."
+          },
+          "values": {
+            "source": "article-codes"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "components",
+          "aliases": {
+            "fr": "composants"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices made inside the components of a composite product, \"front_wheel.rim=carbon,rear_wheel.tyre.model=road\": the first instance of each component; a component named alone (\"front_wheel=wheel\") chooses its product. They travel in `data-input` under the key `components`.",
+            "fr": "Choix faits à l'intérieur des composants d'un produit composé, « front_wheel.rim=carbon,rear_wheel.tyre.model=road » : la première instance de chaque composant ; un composant nommé seul (« front_wheel=wheel ») choisit son produit. Ils voyagent dans `data-input` sous la clé `components`."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "format",
+          "aliases": {
+            "fr": "format"
+          },
+          "type": "format",
+          "default": "euros",
+          "summary": {
+            "en": "Format of the amount.",
+            "fr": "Format du montant."
+          },
+          "values": {
+            "source": "formats"
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span` carrying `data-amount`, `data-product` and `data-input`.",
+          "fr": "Un `span` portant `data-amount`, `data-product` et `data-input`."
+        },
+        "classes": [
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "price-choice",
+          "title": {
+            "en": "A shutter with a radio motor.",
+            "fr": "Un volet avec moteur radio."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% price product: \"vr_alu37\", width: 1200, height: 1500, options: \"operation=radio\" %}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"388.00\">388.00 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"388.00\">388,00 €</span>"
+          }
+        },
+        {
+          "id": "price-article",
+          "title": {
+            "en": "By article code, with the dimensions in the code.",
+            "fr": "Par code article, avec les dimensions dans le code."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% price article: \"VR37-1200x1500\" %}",
+          "output": {
+            "en": "<span class=\"oqf-price\" data-oqf=\"price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500}' data-amount=\"199.00\">199.00 €</span>",
+            "fr": "<span class=\"oqf-price\" data-oqf=\"price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500}' data-amount=\"199.00\">199,00 €</span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "from",
+      "aliases": {
+        "fr": "depuis"
+      },
+      "kind": "tag",
+      "category": "price",
+      "summary": {
+        "en": "Prints \"from\" followed by the smallest base price of the product (the smallest of the prices the reader computes over the whole table). The element carries the input of the cheapest cell, so that the check can replay it.",
+        "fr": "Écrit « à partir de » suivi du plus petit prix de base du produit (le minimum des prix que le lecteur calcule sur tout le tableau). L'élément porte la saisie de la case la moins chère, pour que le contrôle puisse la rejouer."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "article",
+          "aliases": {
+            "fr": "article"
+          },
+          "type": "article-code",
+          "summary": {
+            "en": "Another way to name the product: its article code, with the dimensions when it has the form \"CODE-WIDTHxHEIGHT\" (\"VR37-1200x1500\").",
+            "fr": "Autre façon de désigner le produit : son code article, avec les dimensions quand il a la forme « CODE-LARGEURxHAUTEUR » (« VR37-1200x1500 »)."
+          },
+          "values": {
+            "source": "article-codes"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "format",
+          "aliases": {
+            "fr": "format"
+          },
+          "type": "format",
+          "default": "euros",
+          "summary": {
+            "en": "Format of the amount.",
+            "fr": "Format du montant."
+          },
+          "values": {
+            "source": "formats"
+          }
+        },
+        {
+          "name": "text",
+          "aliases": {
+            "fr": "texte"
+          },
+          "type": "text",
+          "default": "from",
+          "summary": {
+            "en": "Text before the amount (\"from\" in English, \"à partir de\" in French).",
+            "fr": "Texte avant le montant (« from » en anglais, « à partir de » en français)."
+          }
+        },
+        {
+          "name": "detail",
+          "aliases": {
+            "fr": "detail"
+          },
+          "type": "boolean",
+          "default": false,
+          "summary": {
+            "en": "Adds, in brackets, the dimensions of the cheapest cell.",
+            "fr": "Ajoute entre parenthèses les dimensions de la case la moins chère."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span` with the text and a marked amount.",
+          "fr": "Un `span` avec le texte et un montant marqué."
+        },
+        "classes": [
+          "oqf-from",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "from-simple",
+          "title": {
+            "en": "A \"from\" price.",
+            "fr": "Un prix « à partir de »."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% from product: \"vr_alu37\" %}",
+          "output": {
+            "en": "<span class=\"oqf-from\" data-oqf=\"from\">from <span class=\"oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":800,\"height\":1000}' data-amount=\"150.00\">150.00 €</span></span>",
+            "fr": "<span class=\"oqf-from\" data-oqf=\"from\">à partir de <span class=\"oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":800,\"height\":1000}' data-amount=\"150.00\">150,00 €</span></span>"
+          }
+        },
+        {
+          "id": "from-detail",
+          "title": {
+            "en": "With the dimensions of the cheapest cell.",
+            "fr": "Avec les dimensions de la case la moins chère."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% from product: \"vr_alu37\", detail: true %}",
+          "output": {
+            "en": "<span class=\"oqf-from\" data-oqf=\"from\">from <span class=\"oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":800,\"height\":1000}' data-amount=\"150.00\">150.00 €</span> (800 × 1,000 mm)</span>",
+            "fr": "<span class=\"oqf-from\" data-oqf=\"from\">à partir de <span class=\"oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":800,\"height\":1000}' data-amount=\"150.00\">150,00 €</span> (800 × 1 000 mm)</span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "option",
+      "aliases": {
+        "fr": "option"
+      },
+      "kind": "tag",
+      "category": "option",
+      "summary": {
+        "en": "Prints an option: its label, and its surcharge computed by the reader when the dimensions are given (or when the price is a constant). A value with no surcharge is written \"Included\" without an amount.",
+        "fr": "Écrit une option : son libellé et sa plus-value calculée par le lecteur quand les dimensions sont données (ou quand le prix est constant). Une valeur sans plus-value s'écrit « Inclus » sans montant."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "aliases": {
+            "fr": "chemin"
+          },
+          "type": "option-path",
+          "required": true,
+          "position": 0,
+          "summary": {
+            "en": "Path \"product.property.value\" (first value, without a name, or `path:`).",
+            "fr": "Chemin « produit.propriété.valeur » (première valeur, sans nom, ou `path:`)."
+          },
+          "values": {
+            "source": "option-paths"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "display",
+          "aliases": {
+            "fr": "affichage"
+          },
+          "type": "list",
+          "default": "full",
+          "summary": {
+            "en": "What is written.",
+            "fr": "Ce qui est écrit."
+          },
+          "values": {
+            "list": [
+              "full",
+              "label",
+              "price"
+            ]
+          }
+        },
+        {
+          "name": "format",
+          "aliases": {
+            "fr": "format"
+          },
+          "type": "format",
+          "default": "euros",
+          "summary": {
+            "en": "Format of the amount.",
+            "fr": "Format du montant."
+          },
+          "values": {
+            "source": "formats"
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span` with the label and a marked surcharge.",
+          "fr": "Un `span` avec le libellé et une plus-value marquée."
+        },
+        "classes": [
+          "oqf-option",
+          "oqf-option__label",
+          "oqf-option__price",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "option-full",
+          "title": {
+            "en": "The label and the surcharge of a motor.",
+            "fr": "Le libellé et la plus-value d'un moteur."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% option \"vr_alu37.operation.radio\", width: 1200, height: 1500 %}",
+          "output": {
+            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Motor with a remote control</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</span></span>",
+            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Moteur avec télécommande</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</span></span>"
+          }
+        },
+        {
+          "id": "option-price",
+          "title": {
+            "en": "Only the surcharge.",
+            "fr": "La plus-value seule."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% option \"vr_alu37.operation.radio\", width: 1200, height: 1500, display: \"price\" %}",
+          "output": {
+            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</span></span>",
+            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</span></span>"
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "options",
+      "aliases": {
+        "fr": "options"
+      },
+      "kind": "tag",
+      "category": "option",
+      "summary": {
+        "en": "A table of all the values of a property of the product (label, surcharge computed by the reader when the dimensions are given). Without `property`, all the surcharges of the product.",
+        "fr": "Un tableau de toutes les valeurs d'une propriété du produit (libellé, plus-value calculée par le lecteur quand les dimensions sont données). Sans `property`, toutes les plus-values du produit."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "property",
+          "aliases": {
+            "fr": "propriete"
+          },
+          "type": "property",
+          "summary": {
+            "en": "The property (id or label). Absent: all the surcharges of the product.",
+            "fr": "La propriété (identifiant ou libellé). Absente : toutes les plus-values du produit."
+          },
+          "values": {
+            "source": "properties",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "include",
+          "aliases": {
+            "fr": "inclure"
+          },
+          "type": "list-of-values",
+          "summary": {
+            "en": "Properties to keep (without `property`).",
+            "fr": "Propriétés à garder (sans `property`)."
+          }
+        },
+        {
+          "name": "exclude",
+          "aliases": {
+            "fr": "exclure"
+          },
+          "type": "list-of-values",
+          "summary": {
+            "en": "Properties to leave out.",
+            "fr": "Propriétés à écarter."
+          }
+        },
+        {
+          "name": "columns",
+          "aliases": {
+            "fr": "colonnes"
+          },
+          "type": "integer",
+          "summary": {
+            "en": "Number of columns of text.",
+            "fr": "Nombre de colonnes de texte."
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "title",
+          "aliases": {
+            "fr": "titre"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Caption or title (by default derived from the product).",
+            "fr": "Légende ou titre (par défaut tiré du produit)."
+          }
+        },
+        {
+          "name": "limit",
+          "aliases": {
+            "fr": "limite"
+          },
+          "type": "integer",
+          "summary": {
+            "en": "Maximum number of lines.",
+            "fr": "Nombre maximal de lignes."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `table` of rows label / surcharge.",
+          "fr": "Un `table` de lignes libellé / plus-value."
+        },
+        "classes": [
+          "oqf-options",
+          "oqf-option__label",
+          "oqf-option__price",
+          "oqf-option__included",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "options-property",
+          "title": {
+            "en": "The ways to operate the shutter, with their surcharge.",
+            "fr": "Les manœuvres du volet, avec leur plus-value."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% options product: \"vr_alu37\", property: \"operation\", width: 1200, height: 1500 %}",
+          "output": {
+            "en": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>How to open the shutter</caption><tbody><tr><td class=\"oqf-option__label\">Strap to pull</td><td class=\"oqf-option__included\">Included</td></tr><tr><td class=\"oqf-option__label\">Handle to turn</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a switch</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a remote control</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</td></tr><tr><td class=\"oqf-option__label\">Solar motor, no cable to run</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349.00 €</td></tr></tbody></table>",
+            "fr": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>Comment ouvrir le volet</caption><tbody><tr><td class=\"oqf-option__label\">Sangle à tirer</td><td class=\"oqf-option__included\">Inclus</td></tr><tr><td class=\"oqf-option__label\">Manivelle à tourner</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec interrupteur</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec télécommande</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur solaire, sans câble à tirer</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349,00 €</td></tr></tbody></table>"
+          }
+        }
+      ],
+      "short": {
+        "order": [
+          "product",
+          "choice"
+        ]
+      },
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "grid",
+      "aliases": {
+        "fr": "grille"
+      },
+      "kind": "tag",
+      "category": "table",
+      "summary": {
+        "en": "The base price grid of a product: whole, a slice of dimensions, or for fixed choices (any property that the table depends on). Each cell is a price computed by the reader; a cell that cannot be made stays empty.",
+        "fr": "La grille de prix de base d'un produit : entière, une tranche de dimensions, ou pour des choix fixés (toute propriété dont le tableau dépend). Chaque case est un prix calculé par le lecteur ; une case non réalisable reste vide."
+      },
+      "parameters": [
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "article",
+          "aliases": {
+            "fr": "article"
+          },
+          "type": "article-code",
+          "summary": {
+            "en": "Another way to name the product: its article code, with the dimensions when it has the form \"CODE-WIDTHxHEIGHT\" (\"VR37-1200x1500\").",
+            "fr": "Autre façon de désigner le produit : son code article, avec les dimensions quand il a la forme « CODE-LARGEURxHAUTEUR » (« VR37-1200x1500 »)."
+          },
+          "values": {
+            "source": "article-codes"
+          }
+        },
+        {
+          "name": "widths",
+          "aliases": {
+            "fr": "largeurs"
+          },
+          "type": "range",
+          "summary": {
+            "en": "Columns to keep: a range \"800-1500\" or a list \"800,900,1000\" of values of the table.",
+            "fr": "Colonnes à garder : une plage « 800-1500 » ou une liste « 800,900,1000 » de valeurs du tableau."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "heights",
+          "aliases": {
+            "fr": "hauteurs"
+          },
+          "type": "range",
+          "summary": {
+            "en": "Rows to keep: a range or a list.",
+            "fr": "Lignes à garder : une plage ou une liste."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "dividers",
+          "aliases": {
+            "fr": "traits"
+          },
+          "type": "list-of-values",
+          "summary": {
+            "en": "Thick separating line AFTER these dimension values (\"1000,1500\"; \"w1000\" only for the width, \"h1500\" only for the height; \"auto\": every 500 mm).",
+            "fr": "Trait de séparation épais APRÈS ces valeurs de dimension (« 1000,1500 » ; « w1000 » ne vise que la largeur, « h1500 » que la hauteur ; « auto » : tous les 500 mm)."
+          }
+        },
+        {
+          "name": "highlight",
+          "aliases": {
+            "fr": "surligner"
+          },
+          "type": "list-of-dimensions",
+          "summary": {
+            "en": "Highlights the cell used for these dimensions \"widthxheight\" (\"1200x1500\"; several separated by \";\"). It is the cell the tariff reads (the higher value).",
+            "fr": "Met en valeur la case utilisée pour ces dimensions « largeurxhauteur » (« 1200x1500 » ; plusieurs séparées par « ; »). C'est la case que le tarif lit (la valeur supérieure)."
+          }
+        },
+        {
+          "name": "title",
+          "aliases": {
+            "fr": "titre"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Caption or title (by default derived from the product).",
+            "fr": "Légende ou titre (par défaut tiré du produit)."
+          }
+        },
+        {
+          "name": "unit",
+          "aliases": {
+            "fr": "unite"
+          },
+          "type": "list",
+          "default": "number",
+          "summary": {
+            "en": "How amounts are written in the cells: `number` (short number) or `euros`.",
+            "fr": "Écriture des montants dans les cases : `number` (nombre court) ou `euros`."
+          },
+          "values": {
+            "list": [
+              "number",
+              "euros"
+            ]
+          }
+        },
+        {
+          "name": "empty",
+          "aliases": {
+            "fr": "vide"
+          },
+          "type": "text",
+          "default": "",
+          "summary": {
+            "en": "Text of a cell that cannot be made.",
+            "fr": "Texte d'une case non réalisable."
+          }
+        },
+        {
+          "name": "legend",
+          "aliases": {
+            "fr": "legende"
+          },
+          "type": "boolean",
+          "default": false,
+          "summary": {
+            "en": "Adds under the table the sentence that explains how to read the dimensions.",
+            "fr": "Ajoute sous le tableau la phrase qui explique la lecture des dimensions."
+          }
+        },
+        {
+          "name": "zebra",
+          "aliases": {
+            "fr": "zebre"
+          },
+          "type": "boolean",
+          "default": false,
+          "summary": {
+            "en": "Light stripes on the rows.",
+            "fr": "Zébrage léger des lignes."
+          }
+        },
+        {
+          "name": "dense",
+          "aliases": {
+            "fr": "dense"
+          },
+          "type": "boolean",
+          "default": false,
+          "summary": {
+            "en": "A tight table (small type, for big grids).",
+            "fr": "Tableau serré (petits caractères, pour les grandes grilles)."
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "assignments",
+          "summary": {
+            "en": "Choices as \"property=value,property=value\" (\"operation=radio,slat_color=grey\").",
+            "fr": "Choix sous la forme « propriété=valeur,propriété=valeur » (« operation=radio,slat_color=grey »)."
+          },
+          "values": {
+            "source": "assignments",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        },
+        {
+          "name": "<property>",
+          "aliases": {
+            "fr": "<propriété>"
+          },
+          "type": "assignment",
+          "dynamic": true,
+          "summary": {
+            "en": "Any property of the product can be given by its own name (\"operation: \\\"radio\\\"\").",
+            "fr": "N'importe quelle propriété du produit peut être donnée par son propre nom (« operation: \"radio\" »)."
+          },
+          "values": {
+            "source": "values",
+            "dependsOn": [
+              "product",
+              "property"
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `figure` with a `table`; every price cell carries `data-amount`, `data-x`, `data-y`; the table carries `data-product`, `data-input` (the fixed choices), `data-axis-x`, `data-axis-y` and `data-line`.",
+          "fr": "Une `figure` avec un `table` ; chaque case de prix porte `data-amount`, `data-x`, `data-y` ; le tableau porte `data-product`, `data-input` (les choix fixés), `data-axis-x`, `data-axis-y` et `data-line`."
+        },
+        "classes": [
+          "oqf-grid-figure",
+          "oqf-grid",
+          "oqf-grid--dense",
+          "oqf-grid__corner",
+          "oqf-grid__head",
+          "oqf-grid__row",
+          "oqf-grid__cell",
+          "oqf-grid__cell--empty",
+          "oqf-grid__cell--hl",
+          "oqf-grid__sep-r",
+          "oqf-grid__sep-b",
+          "oqf-grid__legend",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "grid-slice",
+          "title": {
+            "en": "A slice of the grid, one cell highlighted, thick lines after the width 1200 and the height 1000.",
+            "fr": "Une tranche de la grille, une case en valeur, des traits épais après la largeur 1200 et la hauteur 1000."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% grid product: \"vr_alu37\", widths: \"800-1600\", heights: \"1000-1500\", highlight: \"1200x1500\", dividers: \"w1200,h1000\" %}",
+          "output": {
+            "en": "<figure class=\"oqf-grid-figure\" data-oqf=\"grid\"><table class=\"oqf-grid\" data-product=\"vr_alu37\" data-input='{}' data-axis-x=\"width\" data-axis-y=\"height\"><caption>Roller shutter for an existing window, 37 mm slats</caption><thead><tr><th class=\"oqf-grid__corner\">Height × Width</th><th class=\"oqf-grid__head\">800</th><th class=\"oqf-grid__head oqf-grid__sep-r\">1,200</th><th class=\"oqf-grid__head\">1,600</th></tr></thead><tbody><tr><th class=\"oqf-grid__row oqf-grid__sep-b\">1,000</th><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-b\" data-amount=\"150.00\" data-x=\"800\" data-y=\"1000\">150</td><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-r oqf-grid__sep-b\" data-amount=\"172.00\" data-x=\"1200\" data-y=\"1000\">172</td><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-b\" data-amount=\"198.00\" data-x=\"1600\" data-y=\"1000\">198</td></tr><tr><th class=\"oqf-grid__row\">1,500</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"171.00\" data-x=\"800\" data-y=\"1500\">171</td><td class=\"oqf-price oqf-grid__cell oqf-grid__cell--hl oqf-grid__sep-r\" data-amount=\"199.00\" data-x=\"1200\" data-y=\"1500\">199</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"231.00\" data-x=\"1600\" data-y=\"1500\">231</td></tr></tbody></table></figure>",
+            "fr": "<figure class=\"oqf-grid-figure\" data-oqf=\"grid\"><table class=\"oqf-grid\" data-product=\"vr_alu37\" data-input='{}' data-axis-x=\"width\" data-axis-y=\"height\"><caption>Volet roulant pour une fenêtre existante, lames de 37 mm</caption><thead><tr><th class=\"oqf-grid__corner\">Hauteur × Largeur</th><th class=\"oqf-grid__head\">800</th><th class=\"oqf-grid__head oqf-grid__sep-r\">1 200</th><th class=\"oqf-grid__head\">1 600</th></tr></thead><tbody><tr><th class=\"oqf-grid__row oqf-grid__sep-b\">1 000</th><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-b\" data-amount=\"150.00\" data-x=\"800\" data-y=\"1000\">150</td><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-r oqf-grid__sep-b\" data-amount=\"172.00\" data-x=\"1200\" data-y=\"1000\">172</td><td class=\"oqf-price oqf-grid__cell oqf-grid__sep-b\" data-amount=\"198.00\" data-x=\"1600\" data-y=\"1000\">198</td></tr><tr><th class=\"oqf-grid__row\">1 500</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"171.00\" data-x=\"800\" data-y=\"1500\">171</td><td class=\"oqf-price oqf-grid__cell oqf-grid__cell--hl oqf-grid__sep-r\" data-amount=\"199.00\" data-x=\"1200\" data-y=\"1500\">199</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"231.00\" data-x=\"1600\" data-y=\"1500\">231</td></tr></tbody></table></figure>"
+          }
+        }
+      ],
+      "short": {
+        "order": [
+          "product",
+          "choice"
+        ]
+      },
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "matrix",
+      "aliases": {
+        "fr": "matrice"
+      },
+      "kind": "filter",
+      "category": "table",
+      "summary": {
+        "en": "A ready-to-print table read from one or several `grid` tables of the package: groups side by side, colour zones, empty rows left out, and a selection of rows and columns (a sub-range of an axis). It reads the tables and asks the reader for each price: it does not read a price written in the table.",
+        "fr": "Un tableau prêt à imprimer lu dans une ou plusieurs tables `grid` du paquet : groupes côte à côte, zones de couleur, lignes vides masquées, et une sélection de lignes et de colonnes (une sous-plage d'un axe). Il lit les tables et demande chaque prix au lecteur : il ne lit pas un prix écrit dans la table."
+      },
+      "parameters": [
+        {
+          "name": "spec",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "object",
+          "summary": {
+            "en": "An object `{ \"groups\": [ { \"product\", \"table\", \"fixed\"?, \"rows\"?, \"columns\"?, \"zones\"? } ], \"corner\"? }`: `product` and `table` name the grid, `fixed` the choices that stay fixed, `rows` and `columns` a range (\"1000-1500\") or a list of values of the axes, `zones` colours of areas of the table, `corner` the text of the corner cell.",
+            "fr": "Un objet `{ \"groups\": [ { \"product\", \"table\", \"fixed\"?, \"rows\"?, \"columns\"?, \"zones\"? } ], \"corner\"? }` : `product` et `table` nomment la grille, `fixed` les choix qui restent fixés, `rows` et `columns` une plage (« 1000-1500 ») ou une liste de valeurs des axes, `zones` des couleurs de zones du tableau, `corner` le texte de la case d'angle."
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `table`; every price cell carries `data-amount`, `data-product`, `data-input`, `data-axes` and `data-line`.",
+          "fr": "Un `table` ; chaque case de prix porte `data-amount`, `data-product`, `data-input`, `data-axes` et `data-line`."
+        },
+        "classes": [
+          "oqf-grid",
+          "oqf-grid--matrix",
+          "oqf-grid__corner",
+          "oqf-grid__head",
+          "oqf-grid__row",
+          "oqf-grid__cell",
+          "oqf-grid__cell--empty",
+          "oqf-price"
+        ]
+      },
+      "examples": [
+        {
+          "id": "matrix-selection",
+          "title": {
+            "en": "Two rows and two columns of the base grid.",
+            "fr": "Deux lignes et deux colonnes de la grille de base."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ spec | matrix }}",
+          "output": {
+            "en": "<table class=\"oqf-grid oqf-grid--matrix\" data-oqf=\"matrix\"><thead><tr><th class=\"oqf-grid__corner\">Height × Width</th><th class=\"oqf-grid__head\">800</th><th class=\"oqf-grid__head\">1,200</th></tr></thead><tbody><tr><th class=\"oqf-grid__row\">1,000</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"150.00\" data-product=\"vr_alu37\" data-input='{\"height\":1000,\"width\":800}' data-axes=\"height,width\" data-line=\"base\">150</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"172.00\" data-product=\"vr_alu37\" data-input='{\"height\":1000,\"width\":1200}' data-axes=\"height,width\" data-line=\"base\">172</td></tr><tr><th class=\"oqf-grid__row\">1,500</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"171.00\" data-product=\"vr_alu37\" data-input='{\"height\":1500,\"width\":800}' data-axes=\"height,width\" data-line=\"base\">171</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"199.00\" data-product=\"vr_alu37\" data-input='{\"height\":1500,\"width\":1200}' data-axes=\"height,width\" data-line=\"base\">199</td></tr></tbody></table>",
+            "fr": "<table class=\"oqf-grid oqf-grid--matrix\" data-oqf=\"matrix\"><thead><tr><th class=\"oqf-grid__corner\">Hauteur × Largeur</th><th class=\"oqf-grid__head\">800</th><th class=\"oqf-grid__head\">1 200</th></tr></thead><tbody><tr><th class=\"oqf-grid__row\">1 000</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"150.00\" data-product=\"vr_alu37\" data-input='{\"height\":1000,\"width\":800}' data-axes=\"height,width\" data-line=\"base\">150</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"172.00\" data-product=\"vr_alu37\" data-input='{\"height\":1000,\"width\":1200}' data-axes=\"height,width\" data-line=\"base\">172</td></tr><tr><th class=\"oqf-grid__row\">1 500</th><td class=\"oqf-price oqf-grid__cell\" data-amount=\"171.00\" data-product=\"vr_alu37\" data-input='{\"height\":1500,\"width\":800}' data-axes=\"height,width\" data-line=\"base\">171</td><td class=\"oqf-price oqf-grid__cell\" data-amount=\"199.00\" data-product=\"vr_alu37\" data-input='{\"height\":1500,\"width\":1200}' data-axes=\"height,width\" data-line=\"base\">199</td></tr></tbody></table>"
+          },
+          "context": {
+            "spec": {
+              "groups": [
+                {
+                  "product": "vr_alu37",
+                  "table": "alu37_base",
+                  "rows": "1000-1500",
+                  "columns": "800-1200"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "cell",
+      "aliases": {
+        "fr": "cellule"
+      },
+      "kind": "filter",
+      "category": "table",
+      "summary": {
+        "en": "The value of a cell of a `rows` table of the package (pages of data written by hand): `{ table, key, column, package? }`. It prints what the table holds; it is not a price.",
+        "fr": "La valeur d'une cellule d'une table `rows` du paquet (pages de données écrites à la main) : `{ table, key, column, package? }`. Elle écrit ce que la table contient ; ce n'est pas un prix."
+      },
+      "parameters": [
+        {
+          "name": "spec",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "object",
+          "summary": {
+            "en": "An object `{ table, key, column }`: the table, the value of its key column, the column.",
+            "fr": "Un objet `{ table, key, column }` : la table, la valeur de sa colonne clé, la colonne."
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The value of the cell.",
+          "fr": "La valeur de la cellule."
+        }
+      },
+      "examples": [
+        {
+          "id": "cell-value",
+          "title": {
+            "en": "The surcharge percentage of a colour.",
+            "fr": "Le pourcentage de plus-value d'un coloris."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ spec | cell }}",
+          "output": {
+            "en": "8",
+            "fr": "8"
+          },
+          "context": {
+            "spec": {
+              "table": "colors",
+              "key": "grey",
+              "column": "surcharge_pct"
+            }
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "price_text",
+      "aliases": {
+        "fr": "texte_prix"
+      },
+      "kind": "filter",
+      "category": "table",
+      "summary": {
+        "en": "Writes a cell of a `rows` table as a surcharge: \"+ 8 %\", \"+ 257.00 €\", \"- 80.00 €\". Members: `table`, `key`, `column`, `format` (`euro`, `pct`, `euro_lm`), `plus` (write the sign), `unit`, `suffix`.",
+        "fr": "Écrit une cellule d'une table `rows` comme une plus-value : « + 8 % », « + 257,00 € », « - 80,00 € ». Membres : `table`, `key`, `column`, `format` (`euro`, `pct`, `euro_lm`), `plus` (écrire le signe), `unit`, `suffix`."
+      },
+      "parameters": [
+        {
+          "name": "spec",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "object",
+          "summary": {
+            "en": "An object `{ table, key, column, format, plus, unit, suffix }`.",
+            "fr": "Un objet `{ table, key, column, format, plus, unit, suffix }`."
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "The text.",
+          "fr": "Le texte."
+        }
+      },
+      "examples": [
+        {
+          "id": "price-text-pct",
+          "title": {
+            "en": "A percentage with its sign.",
+            "fr": "Un pourcentage avec son signe."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ spec | price_text }}",
+          "output": {
+            "en": "+ 8 %",
+            "fr": "+ 8 %"
+          },
+          "context": {
+            "spec": {
+              "table": "colors",
+              "key": "grey",
+              "column": "surcharge_pct",
+              "format": "pct",
+              "plus": true
+            }
+          }
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "img",
+      "aliases": {
+        "fr": "img"
+      },
+      "kind": "filter",
+      "category": "image",
+      "summary": {
+        "en": "The address of an image of the package: a file name (a path of the package, then the images of the model) or words to look for in the media index. The image is copied next to the output; the address is relative. When nothing matches, the address of a visible \"missing image\" pictogram, counted in the report.",
+        "fr": "L'adresse d'une image du paquet : un nom de fichier (un chemin du paquet, puis les images du modèle) ou des mots à chercher dans l'index des médias. L'image est copiée à côté de la sortie ; l'adresse est relative. Quand rien ne correspond, l'adresse d'un pictogramme « image absente » visible, compté dans le bilan."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "text",
+          "summary": {
+            "en": "A file name, or words to look for.",
+            "fr": "Un nom de fichier, ou des mots à chercher."
+          },
+          "required": true,
+          "position": 0
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "A relative address.",
+          "fr": "Une adresse relative."
+        }
+      },
+      "examples": [
+        {
+          "id": "img-file",
+          "title": {
+            "en": "A file of the package.",
+            "fr": "Un fichier du paquet."
+          },
+          "package": "examples/showcase",
+          "template": "{{ \"media/window.svg\" | img }}",
+          "output": "images/window.svg"
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "image",
+      "aliases": {
+        "fr": "image"
+      },
+      "kind": "tag",
+      "category": "image",
+      "summary": {
+        "en": "Places an image in a `figure`: a file, or a search in the media index by category, range, product, words or code. When nothing matches, a visible placeholder.",
+        "fr": "Pose une image dans une `figure` : un fichier, ou une recherche dans l'index des médias par catégorie, gamme, produit, mots ou code. Quand rien ne correspond, un repli visible."
+      },
+      "parameters": [
+        {
+          "name": "file",
+          "aliases": {
+            "fr": "fichier"
+          },
+          "type": "text",
+          "summary": {
+            "en": "A name or a path (first value).",
+            "fr": "Un nom ou un chemin (première valeur)."
+          },
+          "position": 0
+        },
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": false,
+          "summary": {
+            "en": "A product of the tariff whose picture is looked for.",
+            "fr": "Un produit du tarif dont on cherche la photo."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "category",
+          "aliases": {
+            "fr": "categorie"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Category of the media index (product-photo, pictogram, dimension-drawing, colour-chart…).",
+            "fr": "Catégorie de l'index des médias (photo-produit, picto, schéma-coté, nuancier-couleur…)."
+          }
+        },
+        {
+          "name": "range",
+          "aliases": {
+            "fr": "gamme"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Range of the media index.",
+            "fr": "Gamme de l'index des médias."
+          }
+        },
+        {
+          "name": "words",
+          "aliases": {
+            "fr": "mots"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Words to look for.",
+            "fr": "Mots cherchés."
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Width: a number is millimetres, otherwise a CSS length.",
+            "fr": "Largeur : un nombre est en millimètres, sinon une longueur CSS."
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Height, same rule.",
+            "fr": "Hauteur, même règle."
+          }
+        },
+        {
+          "name": "caption",
+          "aliases": {
+            "fr": "legende"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Caption.",
+            "fr": "Légende."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "block",
+        "description": {
+          "en": "A `figure` with an `img`.",
+          "fr": "Une `figure` avec un `img`."
+        },
+        "classes": [
+          "oqf-image",
+          "oqf-image--missing"
+        ]
+      },
+      "examples": [
+        {
+          "id": "image-file",
+          "title": {
+            "en": "A captioned image, 40 mm wide.",
+            "fr": "Une image légendée, large de 40 mm."
+          },
+          "package": "examples/showcase",
+          "template": "{% image \"media/window.svg\", width: 40, caption: \"A window\" %}",
+          "output": {
+            "en": "<figure class=\"oqf-image\" style=\"width:40mm\"><img src=\"images/window.svg\" alt=\"A window\"><figcaption>A window</figcaption></figure>",
+            "fr": "<figure class=\"oqf-image\" style=\"width:40mm\"><img src=\"images/window.svg\" alt=\"A window\"><figcaption>A window</figcaption></figure>"
+          }
+        }
+      ],
+      "short": {
+        "order": [
+          "file"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "banner",
+      "aliases": {
+        "fr": "bandeau"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "A full-width banner for a title or a note.",
+        "fr": "Un bandeau plein pour un titre ou une note."
+      },
+      "parameters": [
+        {
+          "name": "text",
+          "aliases": {
+            "fr": "texte"
+          },
+          "type": "text",
+          "position": 0,
+          "summary": {
+            "en": "The text (first value).",
+            "fr": "Le texte (première valeur)."
+          }
+        },
+        {
+          "name": "color",
+          "aliases": {
+            "fr": "couleur"
+          },
+          "type": "text",
+          "summary": {
+            "en": "turquoise, pink, grey, yellow, blue, green, red, or the colour of a range (`color.<name>` of the theme).",
+            "fr": "turquoise, pink (rose), grey (gris), yellow (jaune), blue (bleu), green (vert), red (rouge), ou la couleur d'une gamme (`color.<nom>` du thème)."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `div`.",
+          "fr": "Un `div`."
+        },
+        "classes": [
+          "oqf-banner"
+        ]
+      },
+      "examples": [
+        {
+          "id": "banner",
+          "title": {
+            "en": "A turquoise banner.",
+            "fr": "Un bandeau turquoise."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% banner \"NOTE\", color: \"turquoise\" %}",
+          "output": "<div class=\"oqf-banner oqf-banner--turquoise\">NOTE</div>"
+        }
+      ],
+      "short": {
+        "order": [
+          "text"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "legend",
+      "aliases": {
+        "fr": "legende"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "The legend of the greyed and tinted cells of the grids.",
+        "fr": "La légende des cases grisées et teintées des grilles."
+      },
+      "parameters": [],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `div`.",
+          "fr": "Un `div`."
+        },
+        "classes": [
+          "oqf-legend-cells"
+        ]
+      },
+      "examples": [
+        {
+          "id": "legend",
+          "title": {
+            "en": "The legend.",
+            "fr": "La légende."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% legend %}",
+          "output": {
+            "en": "<div class=\"oqf-legend-cells\"><span class=\"oqf-legend-cells__item\"><i class=\"oqf-legend-cells__sample oqf-grid__cell--empty\"></i> Cannot be made</span><span class=\"oqf-legend-cells__item\"><i class=\"oqf-legend-cells__sample oqf-grid__cell--hl\"></i> Cell read for the given dimensions</span></div>",
+            "fr": "<div class=\"oqf-legend-cells\"><span class=\"oqf-legend-cells__item\"><i class=\"oqf-legend-cells__sample oqf-grid__cell--empty\"></i> Non réalisable</span><span class=\"oqf-legend-cells__item\"><i class=\"oqf-legend-cells__sample oqf-grid__cell--hl\"></i> Case lue pour les dimensions données</span></div>"
+          }
+        }
+      ],
+      "short": {
+        "order": []
+      },
+      "rights": []
+    },
+    {
+      "name": "dot",
+      "aliases": {
+        "fr": "pastille"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "A coloured dot in the text (pink, yellow, blue, turquoise, green, red, grey).",
+        "fr": "Un rond de couleur dans le texte (pink, yellow, blue, turquoise, green, red, grey)."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "text",
+          "position": 0,
+          "summary": {
+            "en": "The colour.",
+            "fr": "La couleur."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span`.",
+          "fr": "Un `span`."
+        },
+        "classes": [
+          "oqf-dot"
+        ]
+      },
+      "examples": [
+        {
+          "id": "dot",
+          "title": {
+            "en": "A pink dot.",
+            "fr": "Un rond rose."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% dot \"pink\" %}",
+          "output": "<span class=\"oqf-dot oqf-dot--pink\"></span>"
+        }
+      ],
+      "short": {
+        "order": [
+          "value"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "new",
+      "aliases": {
+        "fr": "nouveau"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "The mention \"New\", in the text.",
+        "fr": "La mention « Nouveau », dans le texte."
+      },
+      "parameters": [],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span`.",
+          "fr": "Un `span`."
+        },
+        "classes": [
+          "oqf-new"
+        ]
+      },
+      "examples": [
+        {
+          "id": "new",
+          "title": {
+            "en": "The mention.",
+            "fr": "La mention."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% new %}",
+          "output": {
+            "en": "<span class=\"oqf-new\">New</span>",
+            "fr": "<span class=\"oqf-new\">Nouveau</span>"
+          }
+        }
+      ],
+      "short": {
+        "order": []
+      },
+      "rights": []
+    },
+    {
+      "name": "noteref",
+      "aliases": {
+        "fr": "renvoi"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "A note reference \"(1)\".",
+        "fr": "Un renvoi de note « (1) »."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "text",
+          "position": 0,
+          "summary": {
+            "en": "The number.",
+            "fr": "Le numéro."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `sup`.",
+          "fr": "Un `sup`."
+        },
+        "classes": [
+          "oqf-noteref"
+        ]
+      },
+      "examples": [
+        {
+          "id": "noteref",
+          "title": {
+            "en": "Note 1.",
+            "fr": "La note 1."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% noteref 1 %}",
+          "output": "<sup class=\"oqf-noteref\">(1)</sup>"
+        }
+      ],
+      "short": {
+        "order": [
+          "value"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "star",
+      "aliases": {
+        "fr": "etoile"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "One to four asterisks, as a note reference.",
+        "fr": "Un à quatre astérisques, comme renvoi de note."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "integer",
+          "position": 0,
+          "summary": {
+            "en": "The number of asterisks (1 to 4).",
+            "fr": "Le nombre d'astérisques (1 à 4)."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `sup`.",
+          "fr": "Un `sup`."
+        },
+        "classes": [
+          "oqf-star"
+        ]
+      },
+      "examples": [
+        {
+          "id": "star",
+          "title": {
+            "en": "Two asterisks.",
+            "fr": "Deux astérisques."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% star 2 %}",
+          "output": "<sup class=\"oqf-star\">**</sup>"
+        }
+      ],
+      "short": {
+        "order": [
+          "value"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "arrow",
+      "aliases": {
+        "fr": "fleche"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "An arrow in the text.",
+        "fr": "Une flèche dans le texte."
+      },
+      "parameters": [],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span`.",
+          "fr": "Un `span`."
+        },
+        "classes": [
+          "oqf-arrow"
+        ]
+      },
+      "examples": [
+        {
+          "id": "arrow",
+          "title": {
+            "en": "The arrow.",
+            "fr": "La flèche."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% arrow %}",
+          "output": "<span class=\"oqf-arrow\">→</span>"
+        }
+      ],
+      "short": {
+        "order": []
+      },
+      "rights": []
+    },
+    {
+      "name": "manual",
+      "aliases": {
+        "fr": "libre"
+      },
+      "kind": "tag",
+      "category": "text",
+      "summary": {
+        "en": "An amount written by hand, DECLARED: the check does not replay it and lists it in its report. It is the only way to print a number that the tariff does not compute (Part 3 §7.4).",
+        "fr": "Un montant écrit à la main, DÉCLARÉ : le contrôle ne le rejoue pas et le liste dans son rapport. C'est la seule façon d'imprimer un nombre que le tarif ne calcule pas (partie 3 §7.4)."
+      },
+      "parameters": [
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "valeur"
+          },
+          "type": "text",
+          "position": 0,
+          "summary": {
+            "en": "The text (\"160 € excl. VAT\").",
+            "fr": "Le texte (« 160 € H.T. »)."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span` with `data-oqf=\"manual\"`.",
+          "fr": "Un `span` avec `data-oqf=\"manual\"`."
+        },
+        "classes": [
+          "oqf-manual"
+        ]
+      },
+      "examples": [
+        {
+          "id": "manual",
+          "title": {
+            "en": "A declared amount.",
+            "fr": "Un montant déclaré."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% manual \"160 € excl. VAT\" %}",
+          "output": "<span class=\"oqf-manual\" data-oqf=\"manual\">160 € excl. VAT</span>"
+        }
+      ],
+      "short": {
+        "order": [
+          "value"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "swatch",
+      "aliases": {
+        "fr": "nuancier"
+      },
+      "kind": "tag",
+      "category": "option",
+      "summary": {
+        "en": "Colour dots for the values of a choice property, each with its surcharge when the dimensions are given. The colour of a value comes from `swatches` of the theme (value id to colour), or from the `color` or `hex` of the value in the tariff; a neutral dot otherwise.",
+        "fr": "Des pastilles de couleur pour les valeurs d'une propriété à choix, chacune avec sa plus-value quand les dimensions sont données. La couleur d'une valeur vient de `swatches` du thème (identifiant de valeur vers couleur), ou du `color` ou `hex` de la valeur dans le tarif ; une pastille neutre sinon."
+      },
+      "parameters": [
+        {
+          "name": "property",
+          "aliases": {
+            "fr": "propriete"
+          },
+          "type": "property",
+          "summary": {
+            "en": "A property of the product (id or label).",
+            "fr": "Une propriété du produit (identifiant ou libellé)."
+          },
+          "values": {
+            "source": "properties",
+            "dependsOn": "product"
+          },
+          "required": true,
+          "position": 0
+        },
+        {
+          "name": "product",
+          "aliases": {
+            "fr": "produit"
+          },
+          "type": "product",
+          "required": true,
+          "summary": {
+            "en": "A product of the tariff: its id, its article code or its label (\"vr_alu37\", \"VR37\").",
+            "fr": "Un produit du tarif : son identifiant, son code article ou son libellé (« vr_alu37 », « VR37 »)."
+          },
+          "values": {
+            "source": "products"
+          }
+        },
+        {
+          "name": "width",
+          "aliases": {
+            "fr": "largeur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Width in millimetres. A dimension between two values of the table takes the higher one when the table says so.",
+            "fr": "Largeur en millimètres. Une dimension entre deux valeurs du tableau prend la valeur supérieure quand le tableau le dit."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "height",
+          "aliases": {
+            "fr": "hauteur"
+          },
+          "type": "integer-mm",
+          "summary": {
+            "en": "Height in millimetres.",
+            "fr": "Hauteur en millimètres."
+          },
+          "values": {
+            "source": "dimensions",
+            "dependsOn": "product"
+          }
+        },
+        {
+          "name": "columns",
+          "aliases": {
+            "fr": "colonnes"
+          },
+          "type": "integer",
+          "summary": {
+            "en": "Number of columns of text.",
+            "fr": "Nombre de colonnes de texte."
+          },
+          "default": 4
+        },
+        {
+          "name": "limit",
+          "aliases": {
+            "fr": "limite"
+          },
+          "type": "integer",
+          "summary": {
+            "en": "Maximum number of lines.",
+            "fr": "Nombre maximal de lignes."
+          }
+        },
+        {
+          "name": "class",
+          "aliases": {
+            "fr": "classe"
+          },
+          "type": "css-class",
+          "summary": {
+            "en": "CSS class or classes added to the element, for the style of the model (\"house big\").",
+            "fr": "Classe(s) CSS ajoutée(s) à l'élément, pour le style du modèle (« house big »)."
+          },
+          "values": {
+            "source": "css-classes"
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `ul` of cells.",
+          "fr": "Un `ul` de cases."
+        },
+        "classes": [
+          "oqf-swatch",
+          "oqf-swatch__cell",
+          "oqf-swatch__dot",
+          "oqf-swatch__label"
+        ]
+      },
+      "examples": [
+        {
+          "id": "swatch-colours",
+          "title": {
+            "en": "The colours of the curtain, with their surcharge for 1200 × 1500.",
+            "fr": "Les coloris du tablier, avec leur plus-value pour 1200 × 1500."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% swatch \"slat_color\", product: \"vr_alu37\", width: 1200, height: 1500, columns: 3 %}",
+          "settings": {
+            "theme": {
+              "swatches": {
+                "white": "#f1f0ea",
+                "grey": "#8b8c8d",
+                "oak": "#8b5a2b"
+              }
+            }
+          },
+          "output": {
+            "en": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">White</span> <span class=\"oqf-option__included\">Included</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Anthracite grey</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15.92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Golden oak</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24.88 €</span></li></ul>",
+            "fr": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">Blanc</span> <span class=\"oqf-option__included\">Inclus</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Gris anthracite</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15,92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Chêne doré</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24,88 €</span></li></ul>"
+          }
+        }
+      ],
+      "short": {
+        "order": [
+          "property"
+        ]
+      },
+      "rights": [
+        "tariff.read",
+        "price.compute"
+      ]
+    },
+    {
+      "name": "qrcode",
+      "aliases": {
+        "fr": "qrcode"
+      },
+      "kind": "tag",
+      "category": "document",
+      "summary": {
+        "en": "A vector QR code, inline (size in mm, error correction level L, M, Q or H). It needs the QR library declared in `libs` of the manifest (Part 3 §12); no network.",
+        "fr": "Un QR code vectoriel en ligne (taille en mm, niveau de correction L, M, Q ou H). Il demande la bibliothèque de QR code déclarée dans `libs` du manifeste (partie 3 §12) ; aucun réseau."
+      },
+      "parameters": [
+        {
+          "name": "text",
+          "aliases": {
+            "fr": "texte"
+          },
+          "type": "text",
+          "required": true,
+          "summary": {
+            "en": "The content (first value).",
+            "fr": "Le contenu (première valeur)."
+          },
+          "position": 0
+        },
+        {
+          "name": "size",
+          "aliases": {
+            "fr": "size"
+          },
+          "type": "integer",
+          "default": 30,
+          "summary": {
+            "en": "Side in mm.",
+            "fr": "Côté en mm."
+          }
+        },
+        {
+          "name": "ecc",
+          "aliases": {
+            "fr": "ecc"
+          },
+          "type": "list",
+          "default": "M",
+          "summary": {
+            "en": "Error correction level.",
+            "fr": "Niveau de correction d'erreur."
+          },
+          "values": {
+            "list": [
+              "L",
+              "M",
+              "Q",
+              "H"
+            ]
+          }
+        },
+        {
+          "name": "label",
+          "aliases": {
+            "fr": "label"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Alternative text.",
+            "fr": "Texte alternatif."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "An `svg`.",
+          "fr": "Un `svg`."
+        },
+        "classes": [
+          "oqf-qr"
+        ]
+      },
+      "examples": [
+        {
+          "id": "qrcode-tag",
+          "title": {
+            "en": "A QR code of 20 mm.",
+            "fr": "Un QR code de 20 mm."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% qrcode \"https://example.org\", size: 20 %}",
+          "outputContains": [
+            "<svg class=\"oqf-qr\"",
+            "width=\"20mm\"",
+            "height=\"20mm\"",
+            "role=\"img\""
+          ]
+        }
+      ],
+      "short": {
+        "order": [
+          "text"
+        ]
+      },
+      "rights": []
+    },
+    {
+      "name": "qrcode",
+      "aliases": {
+        "fr": "qrcode"
+      },
+      "kind": "filter",
+      "category": "document",
+      "summary": {
+        "en": "The vector QR code of a text.",
+        "fr": "Le QR code vectoriel d'un texte."
+      },
+      "parameters": [
+        {
+          "name": "text",
+          "aliases": {
+            "fr": "texte"
+          },
+          "type": "text",
+          "summary": {
+            "en": "The content.",
+            "fr": "Le contenu."
+          },
+          "required": true,
+          "position": 0
+        },
+        {
+          "name": "size",
+          "aliases": {
+            "fr": "size"
+          },
+          "type": "integer",
+          "default": 30,
+          "position": 1,
+          "summary": {
+            "en": "Side in mm.",
+            "fr": "Côté en mm."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "text",
+        "description": {
+          "en": "An `svg`, to print without escaping.",
+          "fr": "Un `svg`, à écrire sans échappement."
+        },
+        "classes": [
+          "oqf-qr"
+        ]
+      },
+      "examples": [
+        {
+          "id": "qrcode-filter",
+          "title": {
+            "en": "A QR code of 20 mm.",
+            "fr": "Un QR code de 20 mm."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{{ \"https://example.org\" | qrcode: 20 }}",
+          "outputContains": [
+            "<svg class=\"oqf-qr\"",
+            "width=\"20mm\""
+          ]
+        }
+      ],
+      "rights": []
+    },
+    {
+      "name": "field",
+      "aliases": {
+        "fr": "champ"
+      },
+      "kind": "tag",
+      "category": "document",
+      "summary": {
+        "en": "A form field: an `input` on screen, and an anchor that the post-processing of the PDF turns into a real field (text, area, list, check box, radio), with an optional calculation. It needs the rights `forms.fill` (and `pdf.script` for `calc`), Part 3 §11.3.",
+        "fr": "Un champ de formulaire : un `input` à l'écran, et une ancre que le post-traitement du PDF transforme en vrai champ (texte, zone, liste, case à cocher, radio), avec un calcul facultatif. Il demande le droit `forms.fill` (et `pdf.script` pour `calc`), partie 3 §11.3."
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "aliases": {
+            "fr": "name"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Name of the field (letters, digits, `_`, `-`).",
+            "fr": "Nom du champ (lettres, chiffres, `_`, `-`)."
+          },
+          "required": true
+        },
+        {
+          "name": "type",
+          "aliases": {
+            "fr": "type"
+          },
+          "type": "list",
+          "default": "text",
+          "summary": {
+            "en": "Type.",
+            "fr": "Type."
+          },
+          "values": {
+            "list": [
+              "text",
+              "number",
+              "textarea",
+              "select",
+              "checkbox",
+              "radio"
+            ]
+          }
+        },
+        {
+          "name": "w",
+          "aliases": {
+            "fr": "w"
+          },
+          "type": "integer",
+          "default": 40,
+          "summary": {
+            "en": "Width in mm.",
+            "fr": "Largeur en mm."
+          }
+        },
+        {
+          "name": "h",
+          "aliases": {
+            "fr": "h"
+          },
+          "type": "integer",
+          "default": 7,
+          "summary": {
+            "en": "Height in mm.",
+            "fr": "Hauteur en mm."
+          }
+        },
+        {
+          "name": "value",
+          "aliases": {
+            "fr": "value"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Initial value.",
+            "fr": "Valeur initiale."
+          }
+        },
+        {
+          "name": "options",
+          "aliases": {
+            "fr": "options"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Choices \"a|b|c\" (type `select`).",
+            "fr": "Choix « a|b|c » (type `select`)."
+          }
+        },
+        {
+          "name": "group",
+          "aliases": {
+            "fr": "group"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Group of radio buttons.",
+            "fr": "Groupe de boutons radio."
+          }
+        },
+        {
+          "name": "readonly",
+          "aliases": {
+            "fr": "readonly"
+          },
+          "type": "boolean",
+          "summary": {
+            "en": "Read only.",
+            "fr": "Lecture seule."
+          }
+        },
+        {
+          "name": "calc",
+          "aliases": {
+            "fr": "calc"
+          },
+          "type": "text",
+          "summary": {
+            "en": "Calculation \"qty1*120.5\" over the names of other fields: `+ - * /`, `round2`, `min`, `max`.",
+            "fr": "Calcul « qty1*120.5 » sur les noms d'autres champs : `+ - * /`, `round2`, `min`, `max`."
+          }
+        }
+      ],
+      "returns": {
+        "kind": "inline",
+        "description": {
+          "en": "A `span` with the `input` and the anchor.",
+          "fr": "Un `span` avec l'`input` et l'ancre."
+        },
+        "classes": [
+          "oqf-field",
+          "oqf-anchor"
+        ]
+      },
+      "examples": [
+        {
+          "id": "field-text",
+          "title": {
+            "en": "A text field of 60 mm.",
+            "fr": "Un champ texte de 60 mm."
+          },
+          "package": "examples/roller-shutter",
+          "template": "{% field name: \"client\", type: \"text\", w: 60 %}",
+          "output": "<span class=\"oqf-field\" data-oqf-field='{\"name\":\"client\",\"type\":\"text\",\"readonly\":false}' style=\"width:60mm;height:7mm\"><input type=\"text\" name=\"client\" value=\"\"><a class=\"oqf-anchor\" href=\"oqf-field:client\" tabindex=\"-1\" aria-hidden=\"true\"></a></span>"
+        }
+      ],
+      "rights": [
+        "forms.fill"
+      ]
+    }
+  ]
+}

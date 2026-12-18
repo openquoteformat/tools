@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>
+{%- assign pag = '" counter(page) " / " counter(pages) "' -%}
+{%- if part_count -%}{%- assign pag = part_index | append: " / " | append: part_count -%}{%- endif -%}
+{%- assign fl = footer.left | replace: "{pagination}", pag -%}
+{%- assign fc = footer.center | replace: "{pagination}", pag -%}
+{%- assign fr = footer.right | replace: "{pagination}", pag -%}
+{%- if footer.right == nil or footer.right == "" or footer.right == "page" %}{% assign fr = pag %}{% endif -%}
+{%- assign hl = header.left | replace: "{pagination}", pag -%}
+{%- assign hc = header.center | replace: "{pagination}", pag -%}
+{%- assign hr = header.right | replace: "{pagination}", pag -%}
+@page { size: {{ paper.css }}; font-family: {{ pagevars.font }}; margin: {{ pagevars.margin_top }} {{ pagevars.margin_right }} {{ pagevars.margin_bottom }} {{ pagevars.margin_left }};
+  @bottom-left { content: "{{ fl }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; padding-left: {{ pagevars.footer_left }}; padding-bottom: {{ pagevars.footer_bottom }}; }
+  @bottom-center { content: "{{ fc }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; padding-bottom: {{ pagevars.footer_bottom }}; }
+  @bottom-right { content: "{{ fr }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; padding-right: {{ pagevars.footer_right }}; padding-bottom: {{ pagevars.footer_bottom }}; }
+  @top-left { content: "{{ hl }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; }
+  @top-center { content: "{{ hc }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; }
+  @top-right { content: "{{ hr }}"; font-family: {{ pagevars.font }}; font-size: {{ pagevars.size }}; color: {{ pagevars.color }}; } }
+
+{{ css }}
+</style>
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

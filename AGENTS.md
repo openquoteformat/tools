@@ -39,6 +39,7 @@ Tests reach `../../../spec/...` from `reader/test/` and `../../../../spec/exampl
 ## Conventions
 
 - **Zero dependencies** in `reader/` and `viewer/` (Node standard library only). Do not add `dependencies`. No build step. ES modules.
+- `print/` is the one tool with dependencies, accepted: `liquidjs`, `markdown-it`, `pdf-lib`, `qrcode-generator` (npm, not vendored). Paged.js is vendored in `print/libs/` with its sha256. OQF packages themselves embed their libraries in `print/libs/` with a sha256 (Part 3 §12).
 - **Node 22 or later** (`engines` in both package.json).
 - **Decimal arithmetic only** for prices and numbers: use `decimal.js`, never floating point, for anything that reaches a result.
 - Evaluation is a pure function of the tariff and the input; the viewer shows the reader's result and does not recompute.

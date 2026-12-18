@@ -1,0 +1,17 @@
+/* flow.css: base sheet of the built-in models. Tokens come from settings.json `theme` (--oqf-*). */
+* { box-sizing: border-box; }
+body { font-family: var(--oqf-font); font-size: var(--oqf-size); color: var(--oqf-text-color); line-height: var(--oqf-line-height); margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.oqf-cover { break-after: page; text-align: center; padding-top: 30mm; }
+.oqf-cover__logo { margin: 0 auto 12mm; max-height: 30mm; max-width: 90mm; }
+.oqf-cover__title { font-size: calc(var(--oqf-title-size) * 1.8); margin: 0 0 4mm; }
+.oqf-cover__sub { margin: 0 0 2mm; color: var(--oqf-footer-color); }
+.oqf-toc { text-align: left; max-width: 140mm; margin: 12mm auto 0; }
+.oqf-toc a { color: inherit; text-decoration: none; }
+.oqf-toc li { overflow: hidden; }
+.oqf-toc .pg { float: right; margin-left: 3mm; } /* page numbers written by the second pass (or by the paged engine) */
+.oqf-product { break-before: page; }
+.oqf-product__title { border-bottom: var(--oqf-title-rule); margin-bottom: 4mm; padding-bottom: 2mm; }
+.oqf-product__title h2 { margin: 0; color: var(--oqf-title-color); font-weight: var(--oqf-title-weight); font-size: var(--oqf-title-size); }
+.oqf-product__range { font-size: var(--oqf-small-size); text-transform: uppercase; color: var(--oqf-footer-color); }
+.oqf-product__photo img { max-width: 100%; max-height: 34mm; }
+.oqf-common h3 { margin: 5mm 0 1mm; }

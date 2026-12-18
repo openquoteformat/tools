@@ -1,0 +1,7 @@
+{
+  "id": "plain",
+  "name": "Plain price list (A4 landscape)",
+  "extends": "base",
+  "paper": "A4 landscape",
+  "footer": { "left": "Prices excl. VAT", "right": "page" }
+}

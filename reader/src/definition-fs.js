@@ -69,6 +69,18 @@ function loadPackage(dir, catalogues) {
     }
   };
   walk(dir);
+  // modules and the print/ folder (0.2 §1.1): `modules` lists each module once; `print/` is there if and only if `print` is declared; a file of print/ must be listed in `files`.
+  // A 0.1 package is read as before.
+  if (/^0\.2(\.|$)/.test(manifest.oqf)) {
+    const problems = [], modules = manifest.modules, hasPrint = existsSync(join(dir, 'print'));
+    if (modules !== undefined && (!Array.isArray(modules) || modules.some((m) => typeof m !== 'string'))) problems.push({ path: 'manifest.json.modules', message: 'modules must be an array of module names' });
+    else if (Array.isArray(modules)) for (const m of new Set(modules)) if (modules.indexOf(m) !== modules.lastIndexOf(m)) problems.push({ path: 'manifest.json.modules', message: `the module "${m}" is listed more than once` });
+    const declared = Array.isArray(modules) && modules.includes('print');
+    if (hasPrint && !declared) problems.push({ path: 'manifest.json.modules', message: 'the package has a folder print/ and does not list "print" in modules' });
+    if (declared && !existsSync(join(dir, 'print', 'manifest.json'))) problems.push({ path: 'print/manifest.json', message: 'the package lists "print" in modules and has no print/manifest.json' });
+    for (const w of warnings) if (/^print[\\/]/.test(w.path)) problems.push({ path: w.path, message: 'a file of print/ must be listed in manifest.json files' });
+    if (problems.length) throw new LoadError('manifest.json is invalid', problems);
+  }
   const rootPath = join(dir, 'tariff.json');
   if (!existsSync(rootPath)) throw new LoadError(`${dir}: tariff.json is missing`);
   const root = parseJson(readText(rootPath, 'tariff.json'), 'tariff.json');

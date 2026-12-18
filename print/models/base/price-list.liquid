@@ -1,0 +1,27 @@
+{%- comment -%} Generic price list: works for any package. Every amount comes from the reader through the tags below. {%- endcomment -%}
+{% layout "base/layout-flow" %}
+{% block body %}
+{%- if show.cover != false %}
+<section class="oqf-cover">
+{%- if logo %}<img class="oqf-cover__logo" src="{{ logo }}" alt="">{% endif %}
+<h1 class="oqf-cover__title">{{ tariff.label }}</h1>
+<p class="oqf-cover__sub">{{ tariff.supplier.name }}{% if tariff.version %} · {{ tariff.version }}{% endif %}</p>
+{%- if show.contents != false and show.toc != false %}
+<ol class="oqf-toc">
+{%- for g in tariff.ranges %}<li><a href="#g-{{ g.id }}">{{ g.label }}</a><span class="pg"></span><ol>{% for p in g.products %}<li><a href="#p-{{ p.id }}">{{ p.label }}</a><span class="pg"></span></li>{% endfor %}</ol></li>{% endfor %}
+</ol>
+{%- endif %}
+</section>
+{%- endif %}
+{%- for g in tariff.ranges %}
+<section id="g-{{ g.id }}">
+{%- for p in g.products %}
+<section class="oqf-product" id="p-{{ p.id }}">
+<header class="oqf-product__title"><span class="oqf-product__range">{{ g.label }}</span><h2>{{ p.label }}</h2></header>
+{%- if p.has_grid %}{% grid product: p.id %}{% elsif p.base %}<p>{% from product: p.id %}</p>{% endif %}
+{%- if show.options != false and p.own_options.size > 0 %}{% options product: p.id, include: p.own_options %}{% endif %}
+</section>
+{%- endfor %}
+</section>
+{%- endfor %}
+{% endblock %}

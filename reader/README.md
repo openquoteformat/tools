@@ -51,7 +51,8 @@ screen-alone;screen_zip;3000;2500;;;;1290;
 `product` and `expected` are required; `id`, `description`, `quantity`, `stage` and `source` are optional. Every
 other column is the id of a property, or `component.property` for a product placed in a component (a column
 named after the component alone gives the product of its instance). An empty cell gives no input. `expected` is a
-price, written with a dot or a comma (the unit total), or `blocked` or `on-request`. The separator is `;`, a tab
+price, written with a dot or a comma (the unit total), or `blocked` or `on-request`. An optional column
+`expected_line` names a line (`color`, `component.line`): `expected` is then the amount of that line only. The separator is `;`, a tab
 or `,`; lines that start with `#` are skipped. A conformance document (`cases.json`) is a bench too: its
 `unitTotal` (else `total`) is the expected price, and the other members of `expect` are compared as in section 14.
 Prices are compared as numbers, within `--tolerance` (0 by default). Each row prints the price expected and
@@ -185,7 +186,7 @@ bytes, and the median and 95th percentile of one change for the interpreter, the
 | `src/verdict.js` | the verdict of `oqf verdict` |
 | `src/bench.js` | the price bench of `oqf bench`: bench tables, comparison of prices, common ratio |
 | `bin/oqf.js` | command line |
-| `scripts/make-manifest.js` | writes `manifest.json` for a fixture package |
+| `scripts/make-manifest.js` | writes `manifest.json` for a fixture package (version and modules of the package) |
 | `bench/compile-bench.mjs` | benchmark of the compiled mode against the interpreter |
 | `test/` | unit tests; they also run the conformance suite of the specification (`conformance/0.1/` of the sibling `spec` repository) and the examples |
 

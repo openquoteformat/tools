@@ -53,6 +53,9 @@ Every class that does not start with `oqf-` is the author's own (`class: "house"
 | `oqf-option__label` | its label |
 | `oqf-option__price` | its price |
 | `oqf-option__included` | text "included" |
+| `oqf-price__scope` | what a base price does not hold |
+| `oqf-option__limit` | mention of a value limited to some sizes or choices, or fitted by default for some |
+| `oqf-grid-figure__scope` | what the prices of a grid hold, and what they do not |
 | `oqf-option__form` | sentence generated from the price form (§7.6) |
 | `oqf-example` | worked example (tag `example`) |
 | `oqf-example__title` | its title |
@@ -107,6 +110,11 @@ Every class that does not start with `oqf-` is the author's own (`class: "house"
 | `data-line` | the line of the evaluation (absent: the unit total) |
 | `data-versus` | a difference of two totals: the input that is subtracted |
 | `data-component` | the path of a component whose total is printed |
+| `data-versus-line` | with data-versus: the line of the subtracted input that is put back, so that the difference counts from the base price |
+| `data-part` | a price: `base` when it is the base price alone |
+| `data-includes` | a base price or a grid: the choices given by the author that it holds |
+| `data-with` | a grid cell: the choices added because the defaults cannot make the article |
+| `data-price` | a grid: `total` when its cells are unit totals |
 | `data-x` | grid cell: value on the first axis |
 | `data-y` | grid cell: value on the second axis |
 | `data-row` | grid cell: value of the row axis |

@@ -127,7 +127,9 @@ test('order.read gives `plan` and `order`; tariff.read gives the tariff of Part 
   const json = html.match(/<div class="tj">([\s\S]*?)<\/div>/)[1].replace(/&quot;/g, '"');
   const tariff = JSON.parse(json);
   assert.deepEqual(tariff.products.map((p) => p.id).sort(), ['door_entry', 'gate', 'motor_basic', 'pergola', 'shutter_roller', 'win_reno']);
-  assert.equal(tariff.ranges[0].products.length, 6);
+  // each product is under its own range, once (Part 3 section 5.5)
+  assert.deepEqual(tariff.ranges.flatMap((g) => g.products.map((p) => p.id)).sort(), tariff.products.map((p) => p.id).sort());
+  for (const g of tariff.ranges) for (const p of g.products) assert.equal(p.range, g.id);
   assert.doesNotMatch(json, /"(price|prices|amount|cost|total)"/i, 'the tariff of a form carries no amount (Part 3 section 5.5)');
 });
 

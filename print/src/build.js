@@ -205,7 +205,10 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   const selection = selectionOpt ? (typeof selectionOpt === 'string' ? JSON.parse(fs.existsSync(selectionOpt) ? fs.readFileSync(selectionOpt, 'utf8') : selectionOpt) : selectionOpt) : null;
   const scope = scopeOpt ?? scopes[0] ?? (selection ? 'selection' : productObj ? 'product' : rangeObj && rangeOpt ? 'range' : 'tariff');
   // what a template receives (Part 3 §5.5): settings, layout, theme, show, footer, logo, format, model, scope, lang, market, tax, paper, report, data, ...
-  const globalsOf = (paperOf, extra = {}) => ({ pagevars, variables, show: settings.show ?? {}, paper: paperOf, css, footer: settings.footer ?? {}, header: settings.header ?? {}, logo: settings.logo ?? null, theme: settings.theme ?? {}, format: settings.format ?? {}, layout: settings.layout ?? {}, settings: visible, lang, market: marketOpt ?? settings.market ?? tariffDoc?.defaultMarket ?? null, tax: taxOpt ?? settings.tax ?? 'excl', model: modelInfo, scope, product: productObj, range: rangeObj, selection, report: { errors: api.errors }, data, gallery: api.options.images?.galleries ?? [], model_name: settings.name ?? '', ...extra });
+  // the logo is an image of the model or of the package: copied with the others, wherever the settings write it from (the model, print/, the package)
+  const logoFile = settings.logo && !/^data:/i.test(settings.logo) && !path.isAbsolute(settings.logo) ? [...settings._dirs, printDir, ...imageDirs].filter(Boolean).map((d) => variant(path.join(d, settings.logo))).find(isFile) : null;
+  const logo = logoFile ? (guard.check(logoFile) ? copy(logoFile) : null) : settings.logo ?? null;
+  const globalsOf = (paperOf, extra = {}) => ({ pagevars, variables, show: settings.show ?? {}, paper: paperOf, css, footer: settings.footer ?? {}, header: settings.header ?? {}, logo, theme: settings.theme ?? {}, format: settings.format ?? {}, layout: settings.layout ?? {}, settings: visible, lang, market: marketOpt ?? settings.market ?? tariffDoc?.defaultMarket ?? null, tax: taxOpt ?? settings.tax ?? 'excl', model: modelInfo, scope, product: productObj, range: rangeObj, selection, report: { errors: api.errors }, data, gallery: api.options.images?.galleries ?? [], model_name: settings.name ?? '', ...extra });
   // 5. render: a Liquid template, or Markdown pages each wrapped in the base layout
   const jobs = []; // { source (a .md file or a template name), paper }
   if (settings._model?.pages !== undefined && (!Array.isArray(settings._model.pages) || settings._model.pages.some((x) => typeof x !== 'string'))) throw new Error(`the model "${settings._model.id}": \`pages\` must be an array of file names (one Markdown file per page), not ${typeof settings._model.pages === 'string' ? 'a text' : 'that'} (print/manifest.json, schema of Part 3 §2)`);
@@ -216,6 +219,7 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   const parts = [];
   for (const [i, job] of jobs.entries()) {
     let html, partPaper = pap, meta = {};
+    api.spent.clear();
     try {
     if (job.md) {
       if (!node.pages) throw new Error('Markdown pages need the markdown-it package');
@@ -234,7 +238,11 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
       if (guard.refused.length) throw outsideError(guard.refused); // "not found" of a name that leads outside
       // a template that goes beyond a limit of §5.1 (time, memory, size) is stopped: a visible error replaces the document, and it is counted
       if (!/limit/i.test(String(e.message))) throw e;
-      const code = 'limit-exceeded', message = String(e.message).split('\n')[0];
+      // the document is replaced, never printed in part: the message says what took the time and what to do
+      const code = 'limit-exceeded', reason = String(e.message).split('\n')[0];
+      const message = /render limit/i.test(reason) && api.spent.size
+        ? `${reason}. Longest: ${api.slowest()}. Print fewer products in one document (--product, --range, or a model split in several), or take out of the model what is listed here (a smallest price, {% from %} or | minimum, is the longest to compute).`
+        : reason;
       api.errors.push({ function: 'template', code, message });
       html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><title>${docTitle}</title></head><body><div class="oqf-error" role="alert" data-oqf-error="${code}"><strong>OQF error</strong> ${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div></body></html>`;
     }

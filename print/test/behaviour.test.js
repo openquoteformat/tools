@@ -94,8 +94,9 @@ describe('grid: slices, dividers, highlight', { skip }, () => {
   test('every cell is the price of the reader; an impossible cell stays empty', async () => {
     const c = cells(await o.render('{% grid product: "vr_alu37" %}')); assert.ok(c.length >= 20);
     for (const x of c) {
-      const r = o.reader.evaluate(o.pkg, { product: 'vr_alu37', values: { width: Number(x['data-x']), height: Number(x['data-y']) } }), ok = r.status === 'ok' && r.unitTotal != null;
-      assert.equal(x['data-amount'] ?? null, ok ? String(r.unitTotal) : null); assert.equal(/oqf-grid__cell--empty/.test(x.cls), !ok);
+      // the base price; a cell that the defaults cannot make (strap above 4 m²) is priced with a choice that can
+      const r = o.reader.evaluate(o.pkg, { product: 'vr_alu37', values: { width: Number(x['data-x']), height: Number(x['data-y']), operation: 'crank' } }), ok = r.status === 'ok' && r.unitTotal != null;
+      assert.equal(x['data-amount'] ?? null, ok ? r.lines.find((l) => l.id === 'base').amount : null); assert.equal(/oqf-grid__cell--empty/.test(x.cls), !ok);
     }
   });
   test('a slice of widths (range) and heights (list)', async () => {

@@ -9,7 +9,7 @@ import { compareExpect } from './conformance.js';
 import { asTariff, effectiveDefinition } from './definition.js';
 
 /** Columns of a bench table that are not property values. */
-const RESERVED = new Set(['id', 'description', 'product', 'quantity', 'stage', 'expected', 'source']);
+const RESERVED = new Set(['id', 'description', 'product', 'quantity', 'stage', 'expected', 'expected_line', 'source']);
 const TRUE = new Set(['true', '1', 'yes', 'oui']);
 const FALSE = new Set(['false', '0', 'no', 'non']);
 
@@ -42,7 +42,9 @@ function decimalText(cell) {
  * and `source` are optional. Every other column is the id of a property, or `component.property` for a product
  * placed in a component (one instance per component; deeper: `component.component.property`). A column named after
  * a component alone gives the product of its instance. An empty cell gives no input. `expected` is a price (the
- * unit total), or `blocked` or `on-request` (the status). The separator is `;`, a tab or `,` (the first found in
+ * unit total), or `blocked` or `on-request` (the status). An optional column `expected_line` names a line of the
+ * result (`color`, or `component.line` for the first instance of a component): `expected` is then the amount of that
+ * line only, whatever the total and the status (a surcharge alone, without adding anything up). The separator is `;`, a tab or `,` (the first found in
  * the first line); lines that are empty or start with `#` are skipped.
  *
  * @param {string} text
@@ -113,23 +115,36 @@ export function parseBenchTable(text, tariffLike) {
     }
     const expect = {};
     const price = decimalText(expected);
-    if (expected === 'blocked' || expected === 'on-request') expect.status = expected;
+    const line = get('expected_line');
+    if (line !== '') {
+      if (price === null) rowErrors.push(`with 'expected_line', 'expected' is the price of the line, not '${expected}'`);
+    } else if (expected === 'blocked' || expected === 'on-request') expect.status = expected;
     else if (price !== null) { expect.status = 'ok'; expect.unitTotal = price; } else rowErrors.push(expected === '' ? 'no expected price' : `'${expected}' is not a price, 'blocked' or 'on-request'`);
     if (rowErrors.length) { for (const e of rowErrors) errors.push(`line ${n}: ${e}`); continue; }
     cases.push({
       id: get('id') !== '' ? get('id') : `line-${n}`,
       ...(get('description') !== '' ? { description: get('description') } : {}),
       input, expect,
+      ...(line !== '' && price !== null ? { 'x-line': { id: line, amount: price } } : {}),
       ...(get('source') !== '' ? { 'x-source': get('source') } : {}),
     });
   }
   return { cases, errors };
 }
 
+/** The amount of line `path` of a result (`line`, or `component.line` in the first instance), or undefined. */
+function lineAmount(result, path) {
+  const [head, ...rest] = path.split('.');
+  if (rest.length === 0) return result.lines.find((l) => l.id === head)?.amount;
+  const instance = result.components.find((c) => c.id === head)?.instances[0];
+  return instance && lineAmount(instance, rest.join('.'));
+}
+
 /**
  * Run a bench: every case is evaluated, and its expected price is compared with the price obtained.
  *
- * The expected price is `expect.unitTotal`, else `expect.total`. Prices are compared as numbers ("152.3" is
+ * The expected price is `expect.unitTotal`, else `expect.total`; a case with `x-line` (`{ id, amount }`, the column
+ * `expected_line` of a table) compares the amount of that line instead. Prices are compared as numbers ("152.3" is
  * "152.30"), within `tolerance`. The other members of `expect` are compared as in section 14.
  *
  * @param {import('./definition.js').Tariff|object} tariffLike
@@ -158,17 +173,20 @@ export function runBench(tariffLike, cases, options = {}) {
     row.status = result.status;
     // the expected price: the first of unitTotal and total that is a number; everything else is compared as in section 14
     const others = { ...(c.expect ?? {}) };
-    const key = ['unitTotal', 'total'].find((k) => Decimal.tryFrom(others[k]) !== null) ?? null;
-    const want = key ? Decimal.tryFrom(others[key]) : null;
+    const line = c['x-line'];
+    const totalKey = ['unitTotal', 'total'].find((k) => Decimal.tryFrom(others[k]) !== null) ?? null;
+    const key = line ? `line ${line.id}` : totalKey;
+    const want = key ? Decimal.tryFrom(line ? line.amount : others[key]) : null;
     if (key) {
-      row.expected = String(others[key]);
-      delete others[key];
+      row.expected = String(line ? line.amount : others[key]);
+      if (!line) delete others[key];
     }
     for (const d of compareExpect(others, result)) row.problems.push(`${d.path}: expected ${show(d.expected)}, obtained ${show(d.actual)}`);
     if (key) {
-      const got = Decimal.tryFrom(result[key]);
-      row.obtained = String(result[key]);
-      if (got === null) row.problems.push(`${key}: expected ${row.expected}, obtained ${show(result[key])}`);
+      const actual = line ? lineAmount(result, line.id) : result[key];
+      const got = Decimal.tryFrom(actual);
+      row.obtained = String(actual);
+      if (got === null) row.problems.push(`${key}: expected ${row.expected}, obtained ${show(actual)}`);
       else {
         const gap = got.sub(want);
         if (!gap.isZero()) {

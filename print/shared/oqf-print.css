@@ -33,6 +33,8 @@ p { orphans: 3; widows: 3; }
 .oqf-option__price { font-weight: 600; }
 .oqf-option__form { color: var(--oqf-footer-color); font-size: .9em; }
 .oqf-option__included { color: var(--oqf-footer-color); }
+/* the mention "not for every size or choice" goes under the price: beside it, it squeezes the names of the options */
+.oqf-option__limit { display: block; font-size: .85em; font-weight: 400; white-space: normal; }
 table.oqf-options { border-collapse: collapse; font-size: 8.2pt; width: 100%; }
 table.oqf-options caption { text-align: left; font-weight: 700; padding: 2pt 0; }
 table.oqf-options th, table.oqf-options td { border-bottom: .5pt solid #d9dde2; padding: 1.4pt 4pt; text-align: left; vertical-align: top; }
@@ -63,7 +65,7 @@ table.oqf-grid.oqf-grid--xxl { font-size: calc(var(--oqf-grid-size) * .55); }
 table.oqf-grid.oqf-grid--xxl th, table.oqf-grid.oqf-grid--xxl td { padding: .3pt .8pt; min-width: 0; }
 .oqf-grid-figure--dense table.oqf-grid { font-size: calc(var(--oqf-grid-size) * .825); }
 .oqf-grid-figure--dense table.oqf-grid th, .oqf-grid-figure--dense table.oqf-grid td { padding: .5pt 2.4pt; min-width: 6.5mm; }
-.oqf-grid-figure--zebra tbody tr:nth-child(even) td { background: #f7f9fb; }
+.oqf-grid-figure--zebra tbody tr:nth-child(even) td:not(.oqf-grid__cell--hl):not(.oqf-grid__cell--empty) { background: #f7f9fb; }
 .oqf-grid-figure--duo { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; align-items: start; }
 .oqf-grid-figure__legend, .oqf-grid__legend { font-size: 7.4pt; color: var(--oqf-footer-color); margin: 2pt 0 0; }
 /* legend of cells, markers, swatches */

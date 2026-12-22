@@ -54,9 +54,13 @@ export function templateData(api) {
   const commonSigs = new Set(frequent.map(([sg]) => sg));
   for (const p of products) { p.own_options = p.options.filter((id, i) => !commonSigs.has(p.signature[i])); delete p.signature; }
   const byId = new Map(products.map((p) => [p.id, p])), seen = new Set(), ranges = [];
-  for (const r of doc.ranges ?? []) { const ids = (r.products ?? []).filter((x) => byId.has(x)); ids.forEach((x) => seen.add(x)); if (ids.length) ranges.push({ id: r.id, label: r.label ?? r.id, products: ids.map((x) => byId.get(x)) }); }
+  // ranges hold ranges, at any depth: each one that holds products is listed, in the order of the tariff, so a product prints under its own range
+  const all = [];
+  const walk = (list) => { for (const r of list ?? []) { all.push(r); walk(r.ranges); } };
+  walk(doc.ranges);
+  for (const r of all) { const ids = (r.products ?? []).filter((x) => byId.has(x) && !seen.has(x)); ids.forEach((x) => seen.add(x)); if (ids.length) ranges.push({ id: r.id, label: r.label ?? r.id, products: ids.map((x) => byId.get(x)) }); }
   const rest = products.filter((p) => !seen.has(p.id));
-  if (rest.length) { const r0 = (doc.ranges ?? []).find((r) => !(r.products ?? []).length); ranges.push({ id: r0?.id ?? 'products', label: r0?.label ?? (ranges.length ? 'Other products' : 'Products'), products: rest }); }
+  if (rest.length) { const r0 = all.find((r) => !(r.products ?? []).length && !(r.ranges ?? []).length); ranges.push({ id: r0?.id ?? 'products', label: r0?.label ?? (ranges.length ? 'Other products' : 'Products'), products: rest }); }
   for (const g of ranges) for (const p of g.products) p.range = g.id;
   const lab = (x) => (x && typeof x === 'object' ? T.lib(x) : x);
   for (const g of ranges) g.label = lab(g.label);
@@ -133,7 +137,7 @@ function priceToLiquid(api, expr, variables) {
     }
     const a = Object.entries(p).map(([k, v]) => `${k}: ${lq(v)}`).join(', ');
     const all = [a, ...flags].filter(Boolean).join(', ');
-    return min ? `{% from ${all}, text: "" %}` : `{% price ${all} %}`;
+    return min ? `{% from ${all}, text: "" %}` : `{% price ${all}, price: "base" %}`;
   }
   const extra = [];
   for (const a of args) { if (/^h\d+$/.test(a)) extra.push(`height: ${a.slice(1)}`); else if (/^[lw]\d+$/.test(a)) extra.push(`width: ${a.slice(1)}`); else if (keyValue(a)) extra.push(...Object.entries(keyValue(a)).map(([k, v]) => `${k}: ${lq(v)}`)); }

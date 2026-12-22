@@ -40,19 +40,30 @@ export function installFunctions(api) {
   // ---- filters: compute ----
   // An amount from the reader travels as a String that remembers where it comes from; the format filters (euros, number...) turn it into a MARKED element
   const tagged = (amount, source) => Object.assign(new String(String(amount)), { oqfSource: { ...source, amount: String(amount) } });
-  const marked = (v, text) => (v?.oqfSource ? `<span class="oqf-price" data-oqf="filter"${api.tools.attrs({ 'data-product': v.oqfSource.product, 'data-input': v.oqfSource.input, 'data-amount': v.oqfSource.amount, 'data-line': v.oqfSource.line, 'data-via': 'filter' })}>${api.tools.esc(text)}</span>` : text);
+  const marked = (v, text) => (v?.oqfSource ? `<span class="oqf-price" data-oqf="filter"${api.tools.attrs({ 'data-product': v.oqfSource.product, 'data-input': v.oqfSource.input, 'data-amount': v.oqfSource.amount, 'data-line': v.oqfSource.line, 'data-versus': v.oqfSource.versus, 'data-versus-line': v.oqfSource.versusLine, 'data-via': 'filter' })}>${api.tools.esc(text)}</span>` : text);
   const targetAndInput = (name, v, p) => { const target = api.target({ product: v }); return { target, input: api.input(name, p, target) }; };
   api.filter('amount', (v, p) => { const { target, input } = targetAndInput('amount', v, p); return tagged(T.price(target.pid, input).amount, { product: target.pid, input: api.ordered(target.pid, input) }); });
-  api.filter('minimum', (v, p) => { const { target, input } = targetAndInput('minimum', v, p); const r = T.minimum(target.pid, input); if (!r) throw new OqfError('price-unavailable', `No base price for ${target.pid}`); return tagged(r.amount, { product: target.pid, input: api.ordered(target.pid, r.input ?? input) }); });
-  api.filter('surcharge', (v, p) => { const c = api.path(v); const input = api.input('surcharge', p, { pid: c.product.id, dims: {} }); const r = T.supplement(c.product.id, c.prop, c.value.id, input); if (!r.available) throw new OqfError('option-unavailable', `${v}: ${r.reason}`); return tagged(r.amount, { product: c.product.id, input: api.ordered(c.product.id, { ...input, [c.prop.id]: c.value.id }), line: c.prop.id }); });
+  api.filter('minimum', (v, p) => { const { target, input } = targetAndInput('minimum', v, p); const r = T.smallest(target.pid, input); if (!r) throw new OqfError('price-unavailable', `No base price for ${target.pid}`); return tagged(r.amount, { product: target.pid, input: api.ordered(target.pid, r.input ?? input) }); });
+  api.filter('surcharge', (v, p) => { const c = api.path(v); const input = api.input('surcharge', p, { pid: c.product.id, dims: {} }); const r = T.supplement(c.product.id, c.prop, c.value.id, input); if (!r.available) throw new OqfError('option-unavailable', `${v}: ${r.reason}`); return tagged(r.amount, { product: c.product.id, input: api.ordered(c.product.id, { ...input, [c.prop.id]: c.value.id }), ...(r.difference ? { versus: api.ordered(c.product.id, input), versusLine: r.offset } : { line: c.prop.id }) }); });
   // ---- filters: formats ----
   for (const name of ['euros', 'per_m2', 'per_lm', 'mm', 'm', 'percent']) api.filter(name, (v, p) => { if (v === '' || v == null) throw new OqfError('number-empty', `| ${name}: empty value`); return marked(v, F[name](String(v), p.short === true || p.short === 'true')); });
   api.filter('number', (v, p) => (v === '' || v == null ? '' : marked(v, F.number(String(v), { decimals: Number(p.decimals ?? 2), short: p.short === true }))));
   api.filter('explain', (v) => explanationText(api, v).join(' '));
 
   // ---- tag price ----
-  api.tag('price', { block: false, reserved: SHORT_SETTINGS, render(p) {
+  api.tag('price', { block: false, reserved: [...SHORT_SETTINGS, 'price'], render(p) {
     const target = api.target(p), input = api.input('price', p, target);
+    if (p.price !== undefined && p.price !== true && String(p.price) !== 'total') {
+      // the base price alone, by the rule of the grid: the lines `base` and those of the choices given, and the document says so
+      if (String(p.price) !== 'base') throw new OqfError('price-unknown', `price "${p.price}" unknown (base, total)`);
+      const m = T.makeable(target.pid, input), given = Object.keys(input).filter((k) => k !== 'components');
+      const amount = m ? T.basePart(m.r.res, given) : null;
+      if (amount === null) throw new OqfError('price-unavailable', `No base price for ${target.pid}.`);
+      const text = money(amount);
+      // said only when something comes on top of it
+      const beyond = m.r.res.lines.some((l) => l.kind !== 'base' && l.kind !== 'eco' && l.visibility !== 'hidden' && !given.includes(l.id) && Number(l.amount)) || (m.r.res.components ?? []).some((c) => c.instances.some((i) => Number(i.total)));
+      return `<span class="${O.classes('oqf-price', api.classFor('price', p))}"${O.attrs({ 'data-oqf': 'price', 'data-product': target.pid, 'data-input': { ...input, ...m.with }, 'data-amount': text, 'data-part': 'base', 'data-includes': given.length ? given.join(' ') : undefined })}>${O.esc(api.amountText(p, text))}</span>${beyond ? `<small class="oqf-price__scope"> (${O.esc(S('base_only'))})</small>` : ''}`;
+    }
     const r = T.price(target.pid, input);
     return `<span class="${O.classes('oqf-price', api.classFor('price', p))}"${O.attrs({ 'data-oqf': 'price', 'data-product': target.pid, 'data-input': input, 'data-amount': r.amount })}>${O.esc(api.amountText(p, r.amount))}</span>`;
   } });
@@ -60,7 +71,7 @@ export function installFunctions(api) {
   // ---- tag from ----
   api.tag('from', { block: false, reserved: SHORT_SETTINGS, render(p) {
     const target = api.target(p), input = api.input('from', p, target);
-    const r = T.minimum(target.pid, input);
+    const r = T.smallest(target.pid, input);
     if (!r) throw new OqfError('price-unavailable', `No base price can be computed for ${target.pid}.`);
     const ri = api.ordered(target.pid, r.input);
     const dim = (role) => { const k = Object.keys(ri).find((x) => { try { return roleOf(x, T.lib(T.property(target.pid, x).label)) === role; } catch { return false; } }); return k === undefined ? null : ri[k]; };
@@ -85,7 +96,7 @@ export function installFunctions(api) {
   } });
 
   // ---- tag grid ----
-  api.tag('grid', { reserved: ['rows', 'columns', 'step', 'format', 'column_rules', 'row_rules', 'column_tint', 'row_tint', 'corner', 'color'], render: (p) => renderGrid(api, p) });
+  api.tag('grid', { reserved: ['rows', 'columns', 'step', 'format', 'column_rules', 'row_rules', 'column_tint', 'row_tint', 'corner', 'color', 'price'], render: (p) => renderGrid(api, p) });
 
   // ---- tag example ----
   api.tag('example', { render(p) {
@@ -157,21 +168,54 @@ export function optionState(api, p, c, as = 'span', given = null) {
   const label = as === 'td' ? `<td class="oqf-option__label">${O.esc(c.value.label)}</td>` : `<span class="oqf-option__label">${O.esc(c.value.label)}</span>`;
   const swatchLabel = as === 'li' ? `<span class="oqf-swatch__label">${O.esc(c.value.label)}</span>` : label;
   let tail;
-  if (dimsGiven || constant) { // it can be priced: the reader computes
-    const base = dimsGiven ? input : { ...T.reference(pid), ...input };
+  // no single surcharge to give (a formula, or a choice that changes the table of the base price): the smallest price of an article with this value
+  // a configuration stated by the tag (`options: "trim=medium"`) prices a formula for that configuration, on a product that has no dimensions
+  const priced = dimsGiven || (Object.keys(input).length > 0 && !T.def(pid).properties.some((x) => roleOf(x.id, T.lib(x.label))));
+  const smallestWith = (v) => { try { return T.smallest(pid, { [c.prop.id]: v }); } catch { return null; } };
+  const articleFrom = () => {
+    const r = smallestWith(c.value.id);
+    return r && wrap('oqf-option__form', `<span class="oqf-from">${O.esc(S('article_from'))} <span class="oqf-price"${O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, r.input), 'data-amount': r.amount })}>${O.esc(api.amountText({ ...p, _sign: false }, r.amount))}</span></span>`);
+  };
+  // (the values are first compared at one configuration: the smallest prices are only computed for a choice that moves the price there)
+  const changesBase = () => {
+    if (dimsGiven || c.value.price !== undefined || c.prop.type !== 'choice') return false;
+    // on a product with dimensions, only a choice that selects the price table (an axis of it): computing the others can be very long
+    const mod = T.model(pid), axis = (mod.grid ? [mod.grid] : (mod.branches ?? []).map((b) => b.grid)).some((g) => g.axes.some((a) => a.prop === c.prop.id));
+    // elsewhere, only its value of the reference article (the others are written "article from" below, when their supplement is not nil)
+    const own = !axis && T.def(pid).properties.some((x) => roleOf(x.id, T.lib(x.label)));
+    if (own) { const r = T.supplement(pid, c.prop, c.value.id, { ...T.reference(pid), ...input }); if (!r.available || cents(r.amount) !== 0n) return false; }
+    const plain = T.valuesOf(c.prop).filter((v) => v.price === undefined), at = { ...T.reference(pid), ...input };
+    const moves = plain.length > 1 && plain.some((v) => { const r = T.supplement(pid, c.prop, v.id, at); return r.available && cents(r.amount) !== 0n; });
+    if (!moves) return false;
+    const smallest = plain.map((v) => smallestWith(v.id)?.amount).filter(Boolean);
+    // the cheapest value, when it is also the one of the reference article, stays "Included"
+    const r = T.supplement(pid, c.prop, c.value.id, at);
+    if (r.available && cents(r.amount) === 0n && smallestWith(c.value.id)?.amount === smallest.reduce((a, b) => (Number(b) < Number(a) ? b : a), smallest[0])) return false;
+    return new Set(smallest).size > 1;
+  };
+  const from = (!priced && f.kind === 'formula') || changesBase() ? articleFrom() : null;
+  if (from) tail = from;
+  else if (priced || constant) { // it can be priced: the reader computes
+    const base = dimsGiven ? input : { ...T.reference(pid), ...input }; // without dimensions: the article of the cheapest price
     const r = T.supplement(pid, c.prop, c.value.id, base);
     const zero = r.available && cents(r.amount) === 0n;
-    if (!r.available) tail = wrap('oqf-option__form', O.esc(S('not_available')));
-    else if (zero) tail = wrap('oqf-option__included', O.esc(S('included')));
-    else if (c.value.price === undefined && !dimsGiven) tail = wrap('oqf-option__form', O.esc(S('variable')));
+    // not offered in this configuration: never "included"; its price form, and what it depends on
+    if (r.depends) tail = wrap('oqf-option__form', O.esc([c.value.price === undefined ? null : f.text, S('depends')].filter(Boolean).join(', ')));
+    // a value limited by a condition is not available HERE, and may be elsewhere
+    else if (!r.available) tail = wrap('oqf-option__form', O.esc(S(c.value.raw?.allowedWhen != null ? 'depends' : 'not_available')));
+    // "included" names its product and input, so that the check can ask the reader again
+    else if (zero) tail = wrap('oqf-option__included', O.esc(S('included')), O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, { ...base, [c.prop.id]: c.value.id }), 'data-property': c.prop.id }));
+    else if (c.value.price === undefined && !dimsGiven) tail = articleFrom() ?? wrap('oqf-option__form', O.esc(S('variable')));
     else {
       const neg = Number(r.amount) < 0, shown = p.display === 'price' && p.sign === false ? '' : neg ? '− ' : '+ ';
       const text = shown + api.amountText({ ...p, _sign: false }, String(r.amount).replace('-', ''));
       // a surcharge that is a line of the reader is replayed as that line; a surcharge that is the DIFFERENCE of two totals (a negative one, or one carried by
       // another line) names the input it is compared with in `data-versus`: the check evaluates both and subtracts
-      tail = wrap('oqf-option__price oqf-price', O.esc(text), O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, { ...base, [c.prop.id]: c.value.id }), 'data-amount': r.amount, 'data-line': r.difference ? undefined : c.prop.id, 'data-versus': r.difference ? api.ordered(pid, base) : undefined }));
+      tail = wrap('oqf-option__price oqf-price', O.esc(text), O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, { ...base, [c.prop.id]: c.value.id }), 'data-amount': r.amount, 'data-line': r.difference ? undefined : c.prop.id, 'data-versus': r.difference ? api.ordered(pid, base) : undefined, 'data-versus-line': r.difference ? r.offset : undefined }));
     }
   } else tail = wrap('oqf-option__form', O.esc(f.text)); // no dimensions: only the form of the price is described
+  const limit = c.value.raw?.allowedWhen != null ? S('limited') : Array.isArray(c.prop.default) && c.prop.default.some((d) => d?.when !== undefined && d.value === c.value.id) ? S('imposed') : null;
+  if (limit && /class="oqf-option__(included|price)/.test(tail)) tail = tail.replace(/<\/(span|td)>$/, `<small class="oqf-option__limit"> (${O.esc(limit)})</small></$1>`);
   return { label, swatchLabel, tail, joined: as === 'td' ? label + tail : `${label} ${tail}` };
 }
 /** The two cells "label" and "supplement" of an option row (kept for the callers that want them apart). */
@@ -216,6 +260,8 @@ function scaleClass(nbColumns, body) {
 }
 
 /** Reading sentence of a grid from the lookup rule of its axes. */
+const money = (c) => `${c < 0n ? '-' : ''}${(c < 0n ? -c : c) / 100n}.${String((c < 0n ? -c : c) % 100n).padStart(2, '0')}`;
+
 function readingLegend(api, axes) {
   const lookups = new Set(axes.map((a) => a.lookup));
   return lookups.size === 1 ? api.S(`lookup_${[...lookups][0] === 'floor' ? 'floor' : [...lookups][0] === 'exact' ? 'exact' : 'ceil'}`) : axes.map((a) => `${api.tariff.lib(a.property.label)}: ${api.S(`lookup_${a.lookup === 'floor' ? 'floor' : a.lookup === 'exact' ? 'exact' : 'ceil'}`)}`).join(' ');
@@ -233,6 +279,10 @@ function renderGrid(api, p) {
   const sources = mod.grid ? [{ g: mod.grid, imposed: {} }] : (mod.branches ?? []).map((b) => ({ g: b.grid, imposed: { [b.value.prop]: b.value.id }, branchName: `${T.lib(T.def(pid).properties.find((x) => x.id === b.value.prop).label).toLowerCase()} ${b.value.label}` }));
   if (!sources.length) throw new OqfError('no-grid', `The base price of ${pid} is not a table (it is a formula): use {% price %} or {% example %}.`);
   const fixed0 = api.input('grid', p, target);
+  // a cell is the BASE price (the lines `base` of the reader, and those of the choices that the author gave); `price: "total"` asks for the unit total
+  const mode = p.price === undefined || p.price === true ? 'base' : String(p.price);
+  if (!['base', 'total'].includes(mode)) throw new OqfError('price-unknown', `price "${mode}" unknown (base, total)`);
+  const beyond = new Set(); // what the tariff adds to the cells (total mode: what the cells hold besides the base)
   const F = api.F, S = api.S, cellFormat = p.unit ?? p.format ?? 'number';
   if (!['number', 'euros'].includes(cellFormat)) throw new OqfError('format-unknown', `unit "${cellFormat}" unknown (number, euros)`);
   const write = (x) => (cellFormat === 'euros' ? F.euros(x, true) : F.number(x, { decimals: 2, short: true }));
@@ -253,7 +303,7 @@ function renderGrid(api, p) {
   /** An axis value is kept when the dimension selection and the row/column selection both accept it. */
   const keeps = (ax, v, positional) => (!ax?.role || !dimSel[ax.role] || dimSel[ax.role](v)) && (!positional || positional(v));
   const lookup = (ax, v) => { const vals = [...ax.values].sort((a, b) => a - b); return ax.lookup === 'floor' ? [...vals].reverse().find((x) => x <= v) : ax.lookup === 'exact' ? vals.find((x) => x === v) : vals.find((x) => x >= v); };
-  const tables = [];
+  const tables = [], says = new Set(); // says: the choices given by the author that the cells hold
   for (const { g, imposed, branchName } of sources) {
     const fixed = { ...imposed, ...fixed0 };
     // supplier defaults for properties the table does not cover: options.defaultInput = { product|'*': { property: value } }
@@ -285,8 +335,11 @@ function renderGrid(api, p) {
       if ((axisRow && rr === undefined) || cc === undefined) throw new OqfError('highlight-outside', `highlight: ${s} is outside the table (the value exceeds the last row or column)`);
       highlighted.push(`${rr ?? ''}|${cc}`);
     }
+    const given = Object.keys(fixed).filter((k) => !(k in imposed));
+    const nameOf = (l) => (T.def(pid).properties.some((x) => x.id === l.id) ? T.lib(T.def(pid).properties.find((x) => x.id === l.id).label) : l.label);
     for (const combo of combos) {
       const tableInput = { ...fixed, ...combo };
+      const included = new Set();
       const rows = rowsOf(), cols = columnsOf();
       if (!cols.length || !rows.length) throw new OqfError('grid-empty', 'widths/heights/rows/columns: no value of the table is in the selection');
       const sliceName = [branchName, ...Object.entries(tableInput).filter(([k]) => g.axes.some((a) => a.prop === k && !a.numeric) && !(imposed[k] !== undefined)).map(([k, v]) => { const pr = T.def(pid).properties.find((x) => x.id === k); return `${T.lib(pr.label).toLowerCase()} ${T.valuesOf(pr).find((y) => y.id === v)?.label ?? v}`; })].filter(Boolean).join(', ');
@@ -294,10 +347,22 @@ function renderGrid(api, p) {
         const ruleBelow = rw.v !== null && rulesRow.has(rw.v) && i < rows.length - 1;
         const cells = cols.map((cl, j) => {
           const vals = { ...tableInput, ...(rw.prop ? { [rw.prop]: rw.id } : {}), ...(cl.prop ? { [cl.prop]: cl.id } : {}) };
-          const r = T.evaluate(pid, vals); // THE READER computes the cell
+          // THE READER computes the cell; an article that the default choices cannot make is priced with a choice that can
+          const m = T.makeable(pid, vals), r = { ok: !!m };
+          if (m) {
+            const res = m.r.res, held = (l) => l.kind === 'base' || given.includes(l.id);
+            r.amount = mode === 'total' ? m.r.amount : money(T.basePart(res, given));
+            for (const l of res.lines) {
+              if (l.kind === 'base' || l.kind === 'eco' || l.visibility === 'hidden' || l.amount == null || !Number(l.amount)) continue;
+              if (held(l)) included.add(nameOf(l));
+              (mode === 'total' || !held(l) ? beyond : new Set()).add(nameOf(l));
+            }
+            for (const c of res.components ?? []) if (c.instances.some((i) => Number(i.total))) beyond.add(T.lib(T.def(pid).components.find((d) => d.id === c.id)?.label ?? c.id));
+          }
+          const extra = m && Object.keys(m.with).length ? m.with : undefined;
           const cls = O.classes('oqf-price oqf-grid__cell', r.ok ? '' : 'oqf-grid__cell--empty', highlighted.includes(`${rw.v ?? ''}|${cl.v}`) ? 'oqf-grid__cell--hl' : '', rulesCol.has(cl.v) && j < cols.length - 1 ? 'oqf-grid__sep-r' : '', ruleBelow ? 'oqf-grid__sep-b' : '', colTint.has(cl.v) ? 'oqf-grid__tint-c' : '', rowTint.has(rw.v) ? 'oqf-grid__tint-r' : '');
           const mark = { 'data-x': cl.v ?? undefined, 'data-y': axisRow ? rw.v : undefined, 'data-row': sliceRow ? rw.id : undefined, 'data-column': sliceCol ? cl.id : undefined };
-          return r.ok ? `<td class="${cls}"${O.attrs({ 'data-amount': r.amount, ...mark })}>${O.esc(write(r.amount))}</td>` : `<td class="${cls}"${O.attrs(mark)}>${O.esc(p.empty === true || p.empty === undefined ? '' : p.empty)}</td>`;
+          return r.ok ? `<td class="${cls}"${O.attrs({ 'data-amount': r.amount, ...mark, 'data-with': extra })}>${O.esc(write(r.amount))}</td>` : `<td class="${cls}"${O.attrs(mark)}>${O.esc(p.empty === true || p.empty === undefined ? '' : p.empty)}</td>`;
         }).join('');
         return `<tr><th class="${O.classes('oqf-grid__row', ruleBelow ? 'oqf-grid__sep-b' : '', rowTint.has(rw.v) ? 'oqf-grid__tint-r' : '')}">${O.esc(rw.head)}</th>${cells}</tr>`;
       }).join('');
@@ -306,14 +371,21 @@ function renderGrid(api, p) {
       const corner = p.corner !== undefined && p.corner !== true ? String(p.corner) : axisRows && axisColumns ? `${axisLabel(axisRows)} \u00d7 ${axisLabel(axisColumns)}` : axisLabel(axisColumns ?? axisRows);
       const title = p.title === 'none' ? null : (p.title ?? `${info.label}${sliceName ? ', ' + sliceName : ''}`);
       const style = p.color ? ` style="--oqf-tint:${O.esc(cssColor(p.color, '#e6b8b7'))}"` : '';
-      tables.push(`<table class="oqf-grid${scaleClass(cols.length, body)}"${style}${O.attrs({ 'data-product': pid, 'data-input': tableInput, 'data-axis-x': axisCol?.prop, 'data-axis-y': axisRow?.prop, 'data-axis-row': sliceRow?.prop, 'data-axis-column': sliceCol?.prop })}>${title === null ? '' : `<caption>${O.esc(title)}</caption>`}<thead><tr><th class="oqf-grid__corner">${O.esc(corner)}</th>${head}</tr></thead><tbody>${body}</tbody></table>`);
+      for (const n of included) says.add(n);
+      tables.push(`<table class="oqf-grid${scaleClass(cols.length, body)}"${style}${O.attrs({ 'data-product': pid, 'data-input': tableInput, 'data-axis-x': axisCol?.prop, 'data-axis-y': axisRow?.prop, 'data-axis-row': sliceRow?.prop, 'data-axis-column': sliceCol?.prop, 'data-price': mode === 'total' ? 'total' : undefined, 'data-includes': mode === 'base' && given.length ? given.join(' ') : undefined })}>${title === null ? '' : `<caption>${O.esc(title)}</caption>`}<thead><tr><th class="oqf-grid__corner">${O.esc(corner)}</th>${head}</tr></thead><tbody>${body}</tbody></table>`);
     }
   }
   const legendAxes = (mod.grid ?? sources[0]).g?.axes ?? sources[0].g.axes;
   const dimAxes = legendAxes.filter((a) => a.numeric && a.prop);
+  // the document says what a price holds and what comes on top of it
+  const scope = [
+    mode === 'total' ? S('grid_total', { list: [...beyond].join(', ') || S('grid_nothing') }) : null,
+    mode === 'base' && says.size ? S('grid_includes', { list: [...says].join(', ') }) : null,
+    mode === 'base' && beyond.size ? S('grid_beyond', { list: [...beyond].join(', ') }) : null,
+  ].filter(Boolean).map((x) => `<p class="oqf-grid-figure__scope">${O.esc(x)}</p>`).join('');
   const sentence = p.legend === true && dimAxes.length ? `<p class="oqf-grid-figure__legend">${O.esc(readingLegend(api, dimAxes))}</p>` : '';
   const dense = p.dense === true || /(^|\s)dense(\s|$)/.test(String(p.class ?? '')) ? 'oqf-grid-figure--dense' : '';
   const zebra = p.zebra === true || p.zebra === 'yes' || p.zebra === 'oui' ? 'oqf-grid-figure--zebra' : '';
   const duo = tables.length > 1 && tables.every((t) => (t.match(/oqf-grid__head/g) ?? []).length <= 12) ? 'oqf-grid-figure--duo' : ''; // small tables: two per page
-  return `<figure class="${O.classes('oqf-grid-figure', dense, zebra, duo, api.classFor('grid', p).replace(/(^|\s)dense(?=\s|$)/g, ' ').trim())}"${O.attrs({ 'data-oqf': 'grid' })}>${tables.join('')}${sentence}</figure>`;
+  return `<figure class="${O.classes('oqf-grid-figure', dense, zebra, duo, api.classFor('grid', p).replace(/(^|\s)dense(?=\s|$)/g, ' ').trim())}"${O.attrs({ 'data-oqf': 'grid' })}>${tables.join('')}${scope}${sentence}</figure>`;
 }

@@ -1,5 +1,5 @@
 // explain.js: plain-words explanation of prices, written from the price forms of the tariff (no guessing: a formula points to an example).
-const UNITS = { MTK: 'm²', MTR: null, C62: 'piece', MTQ: 'm³', KGM: 'kg', HUR: 'hour' }; // UN/ECE unit codes -> symbol (null: depends on the language)
+const UNITS = { MMT: 'mm', CMT: 'cm', LTR: 'l', MTK: 'm²', MTR: null, C62: 'piece', MTQ: 'm³', KGM: 'kg', HUR: 'hour' }; // UN/ECE unit codes -> symbol (null: depends on the language)
 const plainNumber = (s) => (typeof s === 'string' || typeof s === 'number' ? /^-?\d+(\.\d+)?$/.test(String(s)) : false); // "98.00" is a written amount
 
 /**
@@ -10,7 +10,7 @@ export function formInWords(prix, ctx) {
   const { F, S } = ctx, sp = F.space, pl = ctx.plain === true;
   const sign = (x) => (pl ? (Number(x) < 0 ? '− ' : '') : Number(x) >= 0 ? '+ ' : '− ');
   const unitSymbol = (u) => (u === 'MTR' ? F.lm : (UNITS[u] ?? S('per_unit')));
-  const per = (u) => S(`per_${u}`);
+  const per = (u) => (!u ? S('per_unit') : u in UNITS ? S(`per_${u}`) : S('per_code', { per: u })); // no unit: per unit; a unit without words: its code
   if (prix === undefined || prix === null) return { text: S('included'), kind: 'included' };
   if (typeof prix === 'string' || typeof prix === 'number')
     return plainNumber(prix) ? { text: sign(prix) + F.euros(String(prix).replace('-', '')), kind: 'amount', amount: String(prix) } : { text: S('formula'), kind: 'formula' };

@@ -190,6 +190,10 @@ export function install(liquid, pkg, options = {}) {
   };
 
   // ---- registration of tags and filters ------------------------------------------------------------------------------
+  /** Time spent by function and product in the document being rendered: what the message of the time limit names. */
+  api.spent = new Map();
+  api.clock = (fn, what, t0) => { const of = typeof what === 'string' ? what : what?.id, k = of ? `${fn} of ${of}` : fn; api.spent.set(k, (api.spent.get(k) ?? 0) + performance.now() - t0); };
+  api.slowest = () => [...api.spent].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, ms]) => `${k} ${(ms / 1000).toFixed(1)} s`).join(', ');
   /** Names under which a function is registered: the official one and the aliases of functions.json. */
   const namesOf = (type, name) => [name, ...(entry(type, name)?.aliases?.fr ?? [])];
   /** Registers a tag implementation `render(params, api) -> html` and declares it (with its French aliases) to LiquidJS. */
@@ -215,7 +219,9 @@ export function install(liquid, pkg, options = {}) {
             if (val !== undefined) p[def.positional] = val;
           }
           let html;
+          const t0 = performance.now();
           try { html = def.render(p, api); } catch (e) { html = api.fail(e, name, def.block !== false); }
+          api.clock(`{% ${name} %}`, p.product ?? (def.positional ? p[def.positional] : undefined), t0);
           emitter.write(api.emit(html, def.block !== false));
         },
       });
@@ -241,7 +247,8 @@ export function install(liquid, pkg, options = {}) {
           if (Array.isArray(a) && a.length === 2 && typeof a[0] === 'string') p[pnames.get(a[0]) ?? a[0]] = a[1]; // "width: 1200" arrives as [name, value]
           else p[order[pos++] ?? `_${pos}`] = a;
         }
-        try { return fn(value, p, api); } catch (err) { return api.fail(err, name, false); }
+        const t0 = performance.now();
+        try { return fn(value, p, api); } catch (err) { return api.fail(err, name, false); } finally { api.clock(`| ${name}`, value, t0); }
       });
     }
   };

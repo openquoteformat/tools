@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { open } from './node.js';
 import { assertPrintableCurrency } from './currency.js';
-import { readGrids } from './check.js';
+import { readGrids, gridCell } from './check.js';
 import { ROOT } from './build.js';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -33,7 +33,7 @@ export async function preview({ package: pkgPath, port = 8200, text }) {
       api.errors.length = 0;
       const { html } = await pages.render(body);
       let n = 0, gaps = 0; // replay of the preview prices
-      for (const g of readGrids(html)) for (const c of g.cells) { n++; const v = { ...g.input, ...(g.axes.x ? { [g.axes.x]: Number(c.x) } : {}), ...(g.axes.y ? { [g.axes.y]: Number(c.y) } : {}), ...(g.axes.row && c.row ? { [g.axes.row]: c.row } : {}), ...(g.axes.column && c.column ? { [g.axes.column]: c.column } : {}) }; const e = api.tariff.evaluate(g.product, v); if (!e.ok || Math.round(Number(e.amount) * 100) !== Math.round(Number(c.amount) * 100)) gaps++; }
+      for (const g of readGrids(html)) for (const c of g.cells.filter((x) => x.amount !== undefined)) { n++; const { expected } = gridCell(api.tariff, g, c); if (expected === null || expected !== Math.round(Number(c.amount) * 100)) gaps++; }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       // a redirection or a preconnection is not covered by the policy of the page: its elements are not written
       return res.end(JSON.stringify({ html: html.replace(/<(meta|link)\b/gi, '&lt;$1'), check: `${n} cells replayed by the reader, ${gaps} gap(s); ${api.errors.length} block error(s)` }));

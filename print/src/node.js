@@ -33,7 +33,7 @@ export async function open(packageDir, options = {}) {
   const pkg = reader.loadTariff(packageDir);
   const others = {};
   for (const [k, d] of Object.entries(options.otherPackages ?? {})) others[k] = reader.loadTariff(d);
-  const liquid = new Liquid({ renderLimit: 30000, memoryLimit: 2.5e8, parseLimit: 2e7, ...(options.liquid ?? {}) }); // no automatic escaping: our functions escape themselves. Limits of §5.1: 30 s of rendering, 250 MB, 20 M characters of template
+  const liquid = new Liquid({ renderLimit: 180000, memoryLimit: 2.5e8, parseLimit: 2e7, ...(options.liquid ?? {}) }); // no automatic escaping: our functions escape themselves. Limits of §5.1: at least 30 s of rendering is recommended (the smallest prices are computed during it), so 180 s, 250 MB, 20 M characters of template
   // a file named in a template (image, img) that exists in the package folder is addressed as images/<name> (`oqf print build` also copies it)
   const baseDir = fs.existsSync(packageDir) && fs.statSync(packageDir).isDirectory() ? packageDir : path.dirname(packageDir);
   const localImage = options.localImage ?? ((name) => (fs.existsSync(path.join(baseDir, name)) && insideFolder(baseDir, path.join(baseDir, name)) && fs.statSync(path.join(baseDir, name)).isFile() ? 'images/' + path.basename(name) : null));

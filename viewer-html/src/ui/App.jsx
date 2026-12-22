@@ -14,7 +14,8 @@ import { filesFromList, mediaUrls } from '../package.js';
 import { filesFromDrop } from '../dropfiles.js';
 import { evaluateView, freshInput, cleanInput, nodeAt, catalogueView, rangeIndex, imageOf, VARIANTS } from '../model.js';
 import { searchProducts } from '../search.js';
-import { whatChanged, decimalDiff } from '../format.js';
+import { whatChanged } from '../format.js';
+import { choiceEffect } from '../delta.js';
 import { runAllCases } from '../cases.js';
 import { fromIssues, runtimeProblem } from '../diagnostics.js';
 import { encodeState, decodeState } from '../state.js';
@@ -291,7 +292,7 @@ export function OqfViewer(props = {}) {
   const deltaCache = useRef(new Map());
   useEffect(() => { deltaCache.current = new Map(); }, [ev, doc]);
   const priceDelta = useCallback((path, propId, valueId) => {
-    if (!ev?.result || !inputEff || ev.result.unitTotal == null) return null;
+    if (!ev?.result || !inputEff) return null;
     const key = `${path.join('.')}/${propId}=${valueId}`;
     const c = deltaCache.current;
     if (!c.has(key)) {
@@ -299,8 +300,7 @@ export function OqfViewer(props = {}) {
       try {
         const n = structuredClone(inputEff);
         (nodeAt(n, path, true).values ??= {})[propId] = valueId;
-        const r = evalFn(tariff, n);
-        d = r.status === 'blocked' ? 'blocked' : r.unitTotal == null ? null : decimalDiff(ev.result.unitTotal, r.unitTotal);
+        d = choiceEffect(ev.result, evalFn(tariff, n));
       } catch { d = null; }
       c.set(key, d);
     }
@@ -419,6 +419,8 @@ export function OqfViewer(props = {}) {
   return (
     <Ctx.Provider value={ctx}>
       <div className="app" key={uiLang}>
+        {/* the page's h1, for screen readers: the configurator has its own (the product), an embedding page has its own too */}
+        {!embedded && !(view === 'configure' && form) && <h1 className="oqf-sr">{t('page.h1')}</h1>}
         <header className="top">
           <div className="top__row">
             <button className="brand" disabled={embedded} onClick={() => { setStage('landing'); setDoc(null); setInput(null); history.replaceState(null, '', location.pathname); }} title={t('top.openAnother')}><span className="brand__mark" aria-hidden="true"><i /><i /><i /></span><span>OQF viewer</span></button>

@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadTariff, parseBenchTable, runBench } from '../src/index.js';
+import { evaluate, loadTariff, parseBenchTable, runBench } from '../src/index.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const EXAMPLES = join(here, '..', '..', '..', 'spec', 'examples');
@@ -137,4 +137,24 @@ test('oqf bench: one BENCH line, exit code 0 when every price is obtained', () =
   assert.equal(json.rows.length, 2);
   assert.equal(oqf('bench', PERGOLA).status, 2);
   assert.equal(oqf('bench', PERGOLA, good, '--tolerance', 'big').status, 2);
+});
+
+test('bench table: expected_line compares the amount of one line, not the total', () => {
+  const t = loadTariff(SHUTTER);
+  const product = Object.keys(t.document.products)[0];
+  const whole = evaluate(t, { product });
+  const line = whole.lines[0];
+  const { cases, errors } = parseBenchTable([
+    'id;product;expected;expected_line',
+    `right;${product};${line.amount};${line.id}`,
+    `wrong;${product};1.00;${line.id}`,
+    `absent;${product};1.00;no_such_line`,
+    `status;${product};blocked;${line.id}`,
+  ].join('\n'), t);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /with 'expected_line'/);
+  const r = runBench(t, cases);
+  assert.deepEqual(r.rows.map((x) => x.ok), [true, false, false]);
+  assert.equal(r.rows[0].obtained, line.amount);
+  assert.match(r.rows[2].problems[0], /line no_such_line/);
 });

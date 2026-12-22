@@ -11,12 +11,14 @@ import { blockedRequests, findChrome } from './pdf.js';
 import { pageScripts } from './sandbox.js';
 import { currencyProblem } from './currency.js';
 import { paperFormat } from './short.js';
+import { strings } from './strings.js';
 import { unmarkedAmounts, documentedAmounts, validatePrint } from './validate.js';
 
 const dec = (s) => s.replace(/&#34;/g, '"').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** Value of an attribute written in double or single quotes (JSON attributes are written in single quotes). */
 const attr = (tag, n) => { const m = tag.match(new RegExp(`\\s${n}=(?:"([^"]*)"|'([^']*)')`)); return m ? dec(m[1] ?? m[2]) : undefined; };
 const cents = (x) => Math.round(Number(String(x).replace(',', '.')) * 100); // compared to the cent, no float drift
+const money = (c) => (Number(c) / 100).toFixed(2);
 const num = (v) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : v);
 
 /** Grid tables of the HTML (tag `grid`): [{ product, input, axes:{x,y,row,column}, cells:[{ amount, x, y, row, column, text }] }]. */
@@ -25,13 +27,20 @@ export function readGrids(html) {
   for (const seg of html.split(/<table class="oqf-grid\b[^"]*"/).slice(1)) {
     const head = seg.slice(0, seg.indexOf('>'));
     if (attr(head, 'data-product') === undefined) continue; // a matrix table: its cells name their own product
-    const t = { product: attr(head, 'data-product'), input: JSON.parse(attr(head, 'data-input') ?? '{}'), axes: { x: attr(head, 'data-axis-x'), y: attr(head, 'data-axis-y'), row: attr(head, 'data-axis-row'), column: attr(head, 'data-axis-column') }, cells: [] };
-    for (const m of seg.slice(0, seg.indexOf('</table>')).matchAll(/<td ([^>]*data-amount="[^"]*"[^>]*)>([^<]*)<\/td>/g)) {
-      const a = ' ' + m[1]; t.cells.push({ amount: attr(a, 'data-amount'), x: attr(a, 'data-x'), y: attr(a, 'data-y'), row: attr(a, 'data-row'), column: attr(a, 'data-column'), text: dec(m[2]) });
+    const t = { product: attr(head, 'data-product'), price: attr(head, 'data-price'), includes: attr(head, 'data-includes')?.split(' ') ?? [], input: JSON.parse(attr(head, 'data-input') ?? '{}'), axes: { x: attr(head, 'data-axis-x'), y: attr(head, 'data-axis-y'), row: attr(head, 'data-axis-row'), column: attr(head, 'data-axis-column') }, cells: [] };
+    for (const m of seg.slice(0, seg.indexOf('</table>')).matchAll(/<td ([^>]*(?:data-amount=|oqf-grid__cell--empty)[^>]*)>([^<]*)<\/td>/g)) {
+      const a = ' ' + m[1]; t.cells.push({ amount: attr(a, 'data-amount'), with: JSON.parse(attr(a, 'data-with') ?? '{}'), x: attr(a, 'data-x'), y: attr(a, 'data-y'), row: attr(a, 'data-row'), column: attr(a, 'data-column'), text: dec(m[2]) });
     }
     out.push(t);
   }
   return out;
+}
+/** What a grid cell must print, in cents, from the reader: the base price and the choices that the table says it holds, or the unit total when it says so. */
+export function gridCell(T, g, c) {
+  const v = { ...g.input, ...(c.row !== undefined && g.axes.row ? { [g.axes.row]: c.row } : {}), ...(c.column !== undefined && g.axes.column ? { [g.axes.column]: c.column } : {}), ...(c.x !== undefined && g.axes.x ? { [g.axes.x]: num(c.x) } : {}), ...(c.y !== undefined && g.axes.y ? { [g.axes.y]: num(c.y) } : {}) };
+  const input = { ...v, ...c.with }, evaluation = T.evaluate(g.product, input);
+  const amount = !evaluation.ok ? null : g.price === 'total' ? cents(evaluation.amount) : T.basePart(evaluation.res, g.includes);
+  return { values: v, input, evaluation, expected: amount === null ? null : Number(amount) };
 }
 /** Total of a component instance of a reader result: the path is "front_wheel" or "front_wheel[1].tyre" (component ids, instance index 0 when absent). */
 function componentTotal(res, pathText) {
@@ -82,12 +91,26 @@ export async function blockedByRendering(htmlFile) {
   const scripts = pageScripts(fs.readFileSync(htmlFile, 'utf8'));
   return scripts.length ? [{ rule: 'P2', url: '', type: `not verified: the document holds ${scripts[0]} and Chrome was not found` }] : [];
 }
+/** The text that a reader of the document sees (code is documentation). */
+const visibleText = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|code|pre)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ');
+/** What a value that was never filled in leaves in a text: `undefined`, `NaN`, `[object Object]` (also inside a word: `per_undefined`). */
+export function brokenText(html) {
+  const found = visibleText(html).match(/\S{0,20}(?:(?<![A-Za-z])(?:undefined|NaN)(?![A-Za-z])|\[object [A-Z]\w*\])\S{0,20}/g);
+  return [...new Set(found ?? [])];
+}
+/** Sentences that give a customer no price ("computed by a formula", "variable supplement"): reported, for the author to replace. */
+export function vagueText(html, language) {
+  const S = strings(language), text = visibleText(html);
+  return ['computed', 'formula', 'formula_amount', 'formula_rate', 'formula_percent', 'variable']
+    .map((k) => S(k, { of: '', per: '' }).split('(')[0].trim()).filter((s, i, all) => s && all.indexOf(s) === i && text.includes(s)).map((s) => `no price given: "${s}"`);
+}
 /** Raw identifiers of the tariff (an id with `_` or `-`: a property, a value, a product) that appear in the visible text where a label should be. */
 export function rawIdentifiers(html, T) {
   const ids = new Set(), labels = new Set();
   const note = (id, label) => { if (/[_-]/.test(id)) ids.add(id); labels.add(String(label ?? '').toLowerCase()); };
   for (const pid of T.ids()) { note(pid, T.info(pid).label); labels.add(String(T.info(pid).code ?? '').toLowerCase()); for (const pr of T.def(pid).properties) { note(pr.id, T.lib(pr.label)); if (pr.type === 'choice') for (const v of T.valuesOf(pr)) { note(v.id, v.label); labels.add(String(v.code ?? '').toLowerCase()); } } }
-  const text = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|code|pre)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ');
+  // an identifier inside an address (example.org/bicycle/city_bike) is part of the address, not a label that is missing
+  const text = visibleText(html).replace(/(?:\b[a-z][a-z0-9+.-]*:\/\/|\bmailto:|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/)[^\s<>"']*/gi, ' ');
   return [...ids].filter((id) => !labels.has(id.toLowerCase()) && new RegExp(`(?<![\\w-])${id.replace(/[-_]/g, '\\$&')}(?![\\w-])`).test(text));
 }
 const countFiles = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? countFiles(path.join(d, e.name)) : 1), 0);
@@ -108,8 +131,13 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   const grids = readGrids(html);
   const compare = (product, input, printed, where) => { const e = T.evaluate(product, input); n++; if (!e.ok || cents(e.amount) !== cents(printed)) gaps.push({ product, input, printed, reader: e.ok ? e.amount : null, where }); };
   for (const g of grids) for (const c of g.cells) {
-    const v = { ...g.input, ...(c.row !== undefined && g.axes.row ? { [g.axes.row]: c.row } : {}), ...(c.column !== undefined && g.axes.column ? { [g.axes.column]: c.column } : {}), ...(c.x !== undefined && g.axes.x ? { [g.axes.x]: num(c.x) } : {}), ...(c.y !== undefined && g.axes.y ? { [g.axes.y]: num(c.y) } : {}) };
-    compare(g.product, v, c.amount, 'grid');
+    if (c.amount === undefined) { // an empty cell: no choice may be able to make the article
+      const v = gridCell(T, g, c).values, m = T.makeable(g.product, v); n++;
+      if (m) gaps.push({ product: g.product, input: v, printed: null, reader: money(g.price === 'total' ? cents(m.r.amount) : T.basePart(m.r.res, g.includes)), where: 'grid-empty' });
+      continue;
+    }
+    const { input, evaluation: e, expected } = gridCell(T, g, c); n++;
+    if (expected === null || expected !== cents(c.amount)) gaps.push({ product: g.product, input, printed: c.amount, reader: expected === null ? null : money(expected), ...(e.ok && cents(e.amount) === cents(c.amount) ? { unsaid: 'the amount holds options that the table does not say' } : {}), where: 'grid' });
   }
   // every other amount names its product and its input: it is replayed in full (the line `data-line` when it has one, else the total)
   for (const m of html.matchAll(/<(?:span|td)\b([^>]*data-amount="[^"]*"[^>]*)>/g)) {
@@ -119,9 +147,20 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
     n++;
     const line = attr(a, 'data-line'), printed = attr(a, 'data-amount'), component = attr(a, 'data-component');
     let reader = r ? (component !== undefined ? componentTotal(r.res, component) : line === undefined ? r.amount : r.res.lines.find((l) => l.id === line)?.amount) : undefined;
-    const versus = attr(a, 'data-versus'); // a difference of two totals: the input with the option minus the input `data-versus`
-    if (versus !== undefined && r) { let o; try { o = T.price(pid, JSON.parse(versus)); } catch { o = null; } reader = o ? String(Number(((cents(r.amount) - cents(o.amount)) / 100).toFixed(2))) : undefined; }
+    const versus = attr(a, 'data-versus'); // a difference of two totals: the input with the option minus the input `data-versus`, without its line `data-versus-line`
+    if (versus !== undefined && r) { let o; try { o = T.price(pid, JSON.parse(versus)); } catch { o = null; } const off = o?.res.lines.find((l) => l.id === attr(a, 'data-versus-line'))?.amount; reader = o ? money(cents(r.amount) - cents(o.amount) + (off != null ? cents(off) : 0)) : undefined; }
+    if (attr(a, 'data-part') === 'base') { const m = T.makeable(pid, JSON.parse(raw)), base = m ? T.basePart(m.r.res, attr(a, 'data-includes')?.split(' ') ?? []) : null; reader = base === null ? undefined : money(base); r = m ? m.r : r; }
     if (reader === undefined || reader === null || cents(reader) !== cents(printed)) gaps.push({ product: pid, input: JSON.parse(raw), line, printed, reader: reader ?? null, where: 'amount' });
+  }
+  // "included" is a price too: the reader must still offer the value in that configuration, and add nothing for it
+  for (const m of html.matchAll(/<(?:span|td)\b([^>]*class="oqf-option__included"[^>]*)>/g)) {
+    const a = ' ' + m[1], pid = attr(a, 'data-product'), raw = attr(a, 'data-input'), id = attr(a, 'data-property');
+    if (pid === undefined || raw === undefined) continue; // written by hand or by a template of its own
+    let s, value; try { const { [id]: v, ...rest } = JSON.parse(raw); value = v; s = T.supplement(pid, T.property(pid, id), value, rest); } catch { s = null; }
+    n++;
+    // a value without a price of its own that is cheaper than the default is the cheapest article itself: nothing to pay for it
+    const free = s?.available && (cents(s.amount) === 0 || (cents(s.amount) < 0 && T.valuesOf(T.property(pid, id)).find((v) => v.id === value)?.price === undefined));
+    if (!free) gaps.push({ product: pid, input: JSON.parse(raw), printed: 'included', reader: s?.available ? s.amount : null, where: 'included' });
   }
   report.replay = { amounts: n, tables: grids.length, mismatches: gaps };
   // 2. amounts found in each PDF text: every printed word must be there at least as many times
@@ -149,6 +188,8 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   if (texts) for (const m of report.manual) { const needle = m.text.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim(), i = texts.findIndex((t) => t.includes(needle)); if (i >= 0) m.page = i + 1; }
   // 6. raw identifiers of the tariff in the visible text, and anything loaded from outside the package (§2.3)
   report.raw_ids = rawIdentifiers(html, T);
+  report.broken_text = brokenText(html);
+  report.warnings = vagueText(html, language ?? api.pkg.document.tariff?.defaultLanguage);
   const blocked = await blockedByRendering(htmlFile); // their addresses are also listed in resources.remote (§2.3)
   const written = remoteResources(html), same = new Set(written.map((u) => { try { return new URL(u, 'file:///').href; } catch { return u; } })); // as Chrome writes them
   report.resources = { remote: [...new Set([...written, ...blocked.map((b) => b.url).filter((u) => u && !same.has(u))])], blocked };
@@ -161,7 +202,7 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   report.errors = [...html.matchAll(/data-oqf-error="([^"]*)"/g)].map((m) => m[1]);
   if (currencyProblem(api.pkg.document)) report.errors.push('currency-not-eur'); // rule P7: whatever made this document
   report.images = { placed: (html.match(/<img\b/g) ?? []).length, distinct: new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]*)"/g)].map((m) => m[1])).size, missing: (html.match(/class="[^"]*oqf-image--missing/g) ?? []).length };
-  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.resources.blocked.length && !report.pages.mismatch.length && !report.raw_ids.length;
+  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.resources.blocked.length && !report.pages.mismatch.length && !report.raw_ids.length && !report.broken_text.length;
   fs.writeFileSync(path.join(path.dirname(htmlFile), 'check.json'), JSON.stringify(report, null, 1));
   return { ok: report.ok, report };
 }

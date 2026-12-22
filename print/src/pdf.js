@@ -321,17 +321,19 @@ export async function mergePdfs(files, out) {
  * @returns {Promise<{ pdf: string, parts: { id: string, html: string, pdf: string, fields?: object }[], blocked: { url: string, type: string, part: string }[] }>}
  */
 export async function renderSeries(parts, out, { engine = 'chrome', gotenberg, pdfa = false } = {}) {
-  const done = [], blocked = [];
+  const done = [], blocked = [], removedLinks = [];
   if (pdfa) for (const p of parts) assertPdfa(p.html);
   for (const p of parts) {
     const pdf = parts.length === 1 ? out : path.join(path.dirname(path.resolve(p.html)), `${p.id}-${engine}.pdf`); // each part keeps its PDF next to its HTML
-    for (const b of (await renderPdf(p.html, pdf, { engine, gotenberg })).blocked) blocked.push({ ...b, part: p.id });
+    const r = await renderPdf(p.html, pdf, { engine, gotenberg });
+    for (const b of r.blocked) blocked.push({ ...b, part: p.id });
+    removedLinks.push(...r.removedLinks);
     let fields;
     if (fs.readFileSync(p.html, 'utf8').includes('data-oqf-field')) { const tmp = pdf + '.form'; fields = await processFields(pdf, tmp, p.html); fs.renameSync(tmp, pdf); }
     done.push({ id: p.id, html: p.html, pdf, ...(fields ? { fields } : {}) });
   }
   if (done.length > 1) await mergePdfs(done.map((x) => x.pdf), out);
-  return { pdf: out, parts: done, blocked };
+  return { pdf: out, parts: done, blocked, removedLinks };
 }
 
 /**
@@ -348,23 +350,39 @@ export function assertPdfa(htmlFile) {
 /**
  * A PDF made from a page carries no code: a link `javascript:` (or `vbscript:`, `data:`) is written by the engine as it is, and a viewer may run it.
  * A PDF with such a link, or with any script or launch action, is removed and refused. The calculations of the fields come after, from their checked specification.
+ * A link that only points elsewhere (a relative address, which the engine turns into `file:///…` with the folders of this machine; `ftp:`; any scheme
+ * other than the web, mail, telephone and the anchors of the fields) is taken out of the PDF.
+ * @returns {Promise<string[]>} the schemes of the links that were taken out (never their addresses: they may name folders of this machine)
  */
-export async function assertNoScript(pdf) {
-  const doc = await loadPdf(fs.readFileSync(pdf)), N = (n) => PDFName.of(n), found = [];
+export async function securePdfLinks(pdf) {
+  const doc = await loadPdf(fs.readFileSync(pdf)), N = (n) => PDFName.of(n), found = [], removed = [];
   for (const page of doc.getPages()) {
     const annots = page.node.lookupMaybe(N('Annots'), PDFArray);
-    for (let k = 0; annots && k < annots.size(); k++) {
+    for (let k = (annots?.size() ?? 0) - 1; k >= 0; k--) {
       const a = annots.lookup(k, PDFDict), A = a.lookupMaybe(N('A'), PDFDict), kind = A?.get(N('S'));
-      const uri = A?.get(N('URI'))?.decodeText?.() ?? '';
-      if (/^\s*(javascript|vbscript|data)\s*:/i.test(uri.replace(/[\x00-\x1f]/g, ''))) found.push(uri.slice(0, 80));
-      if (a.get(N('AA')) || (kind && kind !== N('URI') && kind !== N('GoTo'))) found.push(String(kind ?? 'an additional action'));
+      const uri = (A?.get(N('URI'))?.decodeText?.() ?? '').replace(/[\x00-\x20]/g, '');
+      if (/^(javascript|vbscript|data):/i.test(uri)) found.push(uri.slice(0, 80));
+      else if (a.get(N('AA')) || (kind && kind !== N('URI') && kind !== N('GoTo') && kind !== N('Launch') && kind !== N('GoToR'))) found.push(String(kind ?? 'an additional action'));
+      else if ((kind === N('URI') && !/^(https?|mailto|tel|oqf-field):/i.test(uri)) || kind === N('Launch') || kind === N('GoToR')) {
+        removed.push(kind === N('URI') ? (/^[a-z][a-z0-9+.-]*:/i.exec(uri)?.[0] ?? 'relative') : String(kind));
+        const ref = annots.get(k);
+        annots.remove(k);
+        if (ref?.objectNumber !== undefined) doc.context.delete(ref); // else the address stays in the file
+        const action = a.get(N('A'));
+        if (action?.objectNumber !== undefined) doc.context.delete(action);
+      }
     }
   }
   if (doc.catalog.get(N('OpenAction')) || doc.catalog.get(N('AA')) || doc.catalog.lookupMaybe(N('Names'), PDFDict)?.get(N('JavaScript'))) found.push('an action of the document');
-  if (!found.length) return;
-  fs.rmSync(pdf, { force: true });
-  throw Object.assign(new Error(`rule P8: a link of the document would run code in the PDF, which is not made: ${[...new Set(found)].join(', ')}`), { rule: 'P8' });
+  if (found.length) {
+    fs.rmSync(pdf, { force: true });
+    throw Object.assign(new Error(`rule P8: a link of the document would run code in the PDF, which is not made: ${[...new Set(found)].join(', ')}`), { rule: 'P8' });
+  }
+  if (removed.length) fs.writeFileSync(pdf, await doc.save());
+  return removed;
 }
+/** The warning that goes with the links taken out of a PDF. */
+export const linkWarning = (removed) => `${removed.length} link(s) removed from the PDF (${[...new Set(removed)].join(', ')}): only http, https, mailto, tel and links inside the document stay`;
 
 // ---- pages of named destinations, two passes ---------------------------------------------------------------------------------
 /** Page of each named destination (HTML id) of a PDF: { id: page }. */
@@ -403,7 +421,7 @@ export async function renderPdf(html, out, { engine = 'chrome', gotenberg, passe
   };
   const src = fs.readFileSync(html, 'utf8');
   const needsSecondPass = passes ?? (engine !== 'paged' && /class="pg"|oqf-pgref|oqf-pgtotal|data-oqf-toc/.test(src));
-  if (!needsSecondPass) { await one(html, out); await assertNoScript(out); return { pages: await destinationPages(out), stable: true, blocked }; }
+  if (!needsSecondPass) { await one(html, out); const removedLinks = await securePdfLinks(out); return { pages: await destinationPages(out), stable: true, blocked, removedLinks }; }
   const dir = path.dirname(html);
   const pass1 = path.join(dir, '.pass1.pdf'), html2 = path.join(dir, '.pass2.html');
   await one(html, pass1);
@@ -416,6 +434,6 @@ export async function renderPdf(html, out, { engine = 'chrome', gotenberg, passe
   await one(html2, out);
   const stable = JSON.stringify(await destinationPages(out)) === JSON.stringify(pages);
   for (const f of [pass1, html2]) fs.rmSync(f, { force: true });
-  await assertNoScript(out);
-  return { pages, stable, blocked };
+  const removedLinks = await securePdfLinks(out);
+  return { pages, stable, blocked, removedLinks };
 }

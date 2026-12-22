@@ -1,7 +1,7 @@
 // Search across the products of a tariff: product labels, ids, descriptions, and the labels of their properties and values.
 
 import { effectiveDefinition, choiceValues } from '../../reader/src/browser.js';
-import { labeller } from '../../viewer/src/describe.js';
+import { labeller, valueKey } from '../../viewer/src/describe.js';
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -17,11 +17,11 @@ export function buildSearchIndex(tariff, language, audience = 'technical') {
     try {
       const def = effectiveDefinition(tariff, id);
       for (const prop of def.properties) {
-        options.push(L(prop.label, prop.id));
-        if (prop.type === 'choice') for (const v of choiceValues(tariff, prop).slice(0, 200)) options.push(L(v.label, v.id));
+        options.push(L(prop.label, prop.id, prop));
+        if (prop.type === 'choice') for (const v of choiceValues(tariff, prop).slice(0, 200)) options.push(L(v.label, v.id, valueKey(tariff, prop, v)));
       }
     } catch { /* a product that cannot be described is searched by its own texts */ }
-    const label = L(p.label, id);
+    const label = L(p.label, id, p);
     return { id, label, options, text: norm([id, label, ...options].join(' \n ')) };
   });
 }

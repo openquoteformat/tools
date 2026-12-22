@@ -42,7 +42,7 @@ export async function run(argv, log = console.log) {
       return r.report.errors.length ? 2 : 0;
     }
     if (cmd === 'pdf') {
-      const { renderPdf, mergePdfs, ENGINES } = await import('./pdf.js');
+      const { renderPdf, mergePdfs, ENGINES, linkWarning } = await import('./pdf.js');
       const [src] = pos; if (!src) throw new Error('pdf <dir|file.html>');
       const engine = one('engine', 'chrome'), gotenberg = one('gotenberg');
       if (!ENGINES.includes(engine)) throw new Error(`unknown engine "${engine}" (${ENGINES.join(', ')})`);
@@ -52,6 +52,7 @@ export async function run(argv, log = console.log) {
         const r = await renderSeries(list.map((p) => ({ id: p.id, html: path.join(src, p.html) })), out, { engine, gotenberg, pdfa: !!opt.pdfa });
         log(`${out}: ${r.parts.length} pages merged`);
         for (const b of r.blocked) log(blockedLine(b));
+      if (r.removedLinks.length) log(`warning: ${linkWarning(r.removedLinks)}`);
         return r.blocked.length ? 2 : 0;
       }
       const html = htmlOf(src), out = path.resolve(one('out', path.join(path.dirname(html), `${path.basename(html, '.html')}-${engine}.pdf`)));
@@ -61,6 +62,7 @@ export async function run(argv, log = console.log) {
       if (fs.readFileSync(html, 'utf8').includes('data-oqf-field')) { const { processFields } = await import('./fields.js'); fields = await processFields(out, out + '.form', path.resolve(html)); fs.renameSync(out + '.form', out); }
       log(`${out} (${engine}): ${Object.keys(r.pages).length} destinations, pages stable: ${r.stable}${fields ? `, ${fields.fields.length} form fields` : ''}`);
       for (const b of r.blocked) log(blockedLine(b));
+      if (r.removedLinks.length) log(`warning: ${linkWarning(r.removedLinks)}`);
       return r.blocked.length ? 2 : 0;
     }
     if (cmd === 'check') {
@@ -74,7 +76,7 @@ export async function run(argv, log = console.log) {
         log(JSON.stringify(reports, null, 1)); for (const p of reports) for (const b of p.resources.blocked) log(blockedLine({ ...b, part: p.page })); log(ok ? 'check: OK' : 'check: GAPS FOUND'); return ok ? 0 : 3;
       }
       const r = await check({ package: path.resolve(pkg), html: path.resolve(htmlOf(src)), pdfs, language: one('language') });
-      log(JSON.stringify(r.report, null, 1)); for (const b of r.report.resources.blocked) log(blockedLine(b)); log(r.ok ? 'check: OK' : 'check: GAPS FOUND');
+      log(JSON.stringify(r.report, null, 1)); for (const b of r.report.resources.blocked) log(blockedLine(b)); for (const w of r.report.warnings) log(`warning: ${w}`); log(r.ok ? 'check: OK' : 'check: GAPS FOUND');
       return r.ok ? 0 : 3;
     }
     if (cmd === 'validate') {

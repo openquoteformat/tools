@@ -2,13 +2,15 @@
 
 Reference software for the **OpenQuote Format (OQF)**, an open format that describes configurable products and their prices.
 
-This repository is one of three:
+This repository is one of the repositories of the project:
 
 | Repository | Content |
 |---|---|
 | [spec](https://github.com/openquoteformat/spec) | The specification, JSON Schemas, examples, conformance suite, profiles, guides |
 | **tools** (this one) | The reference reader and CLI `oqf`, and the local viewer `oqf-view` |
 | [agent-kit](https://github.com/openquoteformat/agent-kit) | A kit that lets an AI agent convert a supplier's tariff to an OQF package and prove the result |
+| [render-3d](https://github.com/openquoteformat/render-3d) | 3D previews of windows, doors, shutters, screens, pergolas and gates from a configured item |
+| [openquoteformat.github.io](https://github.com/openquoteformat/openquoteformat.github.io) | The website [openquoteformat.org](https://openquoteformat.org) |
 
 ## Layout
 

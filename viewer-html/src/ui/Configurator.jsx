@@ -73,7 +73,7 @@ function Picker({ prop, c, path, onPick, interior }) {
     const extra = rows.filter((r) => !free.includes(r));
     const grid = (rs) => <div className="swatch-grid">{rs.map(({ o, v, d }) => (
       <button key={o.id} type="button" role="option" aria-selected={o.selected} disabled={o.disabled} className={`swatch-btn${o.selected ? ' is-selected' : ''}`} onClick={() => pick(o.id)} title={o.label}>
-        <i style={{ background: v.swatch }} /><span>{o.label}</span>{d && d !== 'blocked' && !/^-?0(\.0+)?$/.test(d) && <small>{d.startsWith('-') ? '' : '+'}{formatDecimal(d, uiLang)}</small>}
+        <i style={{ background: v.swatch }} /><span>{o.label}</span>{d && d !== 'blocked' && !/^-?0(\.0+)?$/.test(d) && <small>{d.startsWith('-') ? '' : '+'}{formatDecimal(d, uiLang)}</small>}{d === 'blocked' && <small title={t('cfg.blocksTitle')}>{t('cfg.blocked')}</small>}
       </button>))}</div>;
     body = <>{free.length > 0 && <><p className="grid-title">{extra.length ? t('cfg.standard') : t('cfg.colours')}</p>{grid(free)}</>}{extra.length > 0 && <><p className="grid-title">{t('cfg.surcharge')}</p>{grid(extra)}</>}</>;
   } else {

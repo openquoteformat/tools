@@ -154,14 +154,16 @@ describe('6. options with dimensions: every surcharge is replayable, negative on
       const { html, report, errors } = await replay(example, tag);
       assert.deepEqual(errors, []); assert.ok(report.replay.amounts >= 1);
       assert.equal(report.replay.mismatches.length, 0, JSON.stringify(report.replay.mismatches)); assert.deepEqual(report.unmarked, []);
-      if (example === 'pergola') assert.match(html, /data-amount="-\d/, 'a negative surcharge is printed and replayed');
+      if (example === 'pergola') assert.doesNotMatch(html, /data-amount="-/, 'a free value is not a negative surcharge over the base price');
     });
   }
   test('a surcharge that is a difference of two totals names the input it is compared with', async () => {
-    const { html } = await replay('pergola', '{% option "screen_zip.operation.crank", display: "price", width: 2000, height: 1500 %}');
+    const { html, report } = await replay('showcase', '{% option "is_comfort.kind.fixed", display: "price", width: 600, height: 1000 %}'); // another base price: cheaper
     const a = attrs(html.match(/<span class="oqf-option__price[^>]*>/)[0]);
     assert.equal(a['data-line'], undefined); assert.ok(a['data-versus']); assert.match(a['data-amount'], /^-/);
+    assert.deepEqual(report.replay.mismatches, []);
   });
+
 });
 
 describe('7. example with components', { skip }, () => {

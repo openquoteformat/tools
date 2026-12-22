@@ -278,9 +278,6 @@ describe('16. rights of the catalogue', () => {
     assert.deepEqual(byName('cell').rights ?? [], []); assert.deepEqual(byName('price_text').rights ?? [], []);
     assert.ok(byName('price', 'tag').rights.includes('price.compute')); assert.ok(byName('explain', 'tag').rights.includes('tariff.read'));
   });
-  test('the catalogue of the tool is the file of the specification', () => {
-    assert.equal(fs.readFileSync(path.join(HERE, '../functions.json'), 'utf8'), fs.readFileSync(path.join(HERE, '../../../spec/print/0.2/functions.json'), 'utf8'));
-  });
   test('a model with no right can use cell and price_text (P8)', () => {
     const pkg = addModel(copyExample('car'), 'norights', { rights: [], template: '{% layout "layouts/flow" %}{% block body %}{{ "x" | price_text }}{% endblock %}' });
     assert.deepEqual(validatePrint(seal(pkg)).violations.filter((x) => x.rule === 'P8'), []);

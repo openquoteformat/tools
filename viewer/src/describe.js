@@ -5,6 +5,7 @@
 
 import { choiceValues, effectiveDefinition, labelText } from '../../reader/src/definition.js';
 import { describe } from '../../reader/src/describe.js';
+import { esc } from '../../reader/src/keys.js';
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
 
@@ -22,25 +23,39 @@ function firstImage(media) {
 export function certificationBadge(entry, raw, L) {
   const src = raw ?? entry;
   return {
-    id: entry.id, scheme: entry.scheme, label: entry.label ?? L(src.label, ''), reference: entry.reference ?? null, level: entry.level ?? null,
+    id: entry.id, scheme: entry.scheme, label: entry.label ?? L(src.label, '', src), reference: entry.reference ?? null, level: entry.level ?? null,
     validTo: entry.validTo ?? null, logo: firstImage(src.media), url: typeof src.url === 'string' ? src.url : null,
   };
 }
 
 /**
- * A function that turns a label into text, in the language and wording asked for.
+ * A function that turns a label into text, in the language and wording asked for. `of` names the text in the translation catalogues
+ * (section 2.8): the item of the document that holds the label, or the whole key; without it only the document is read.
  * @param {import('../../reader/src/definition.js').Tariff} tariff
  */
 export function labeller(tariff, lang, audience) {
   const doc = tariff.document.tariff ?? {};
   const languages = Array.isArray(doc.languages) ? doc.languages : [];
   const defaultLang = doc.defaultLanguage ?? 'en';
-  return (label, fallback = '') => labelText(label, lang, defaultLang, audience, languages) || fallback;
+  return (label, fallback = '', of) => {
+    const item = typeof of === 'object' && of !== null ? tariff.index().owners.get(of) : undefined;
+    const key = typeof of === 'string' ? of : item === undefined ? undefined : `${item}.label`;
+    return labelText(label, lang, defaultLang, audience, languages, key === undefined ? undefined : { catalogues: tariff.catalogues, key }) || fallback;
+  };
+}
+
+/** The key of the label of a value of a choice: the value itself, or for a `valuesFrom` the row of the table (undefined when it has none). */
+export function valueKey(tariff, prop, v) {
+  const vf = prop.valuesFrom;
+  if (!vf) return v.raw; // the value as written in the document
+  const column = tariff.document.tables?.[vf.table]?.key;
+  const row = v.row?.[column];
+  return row === undefined || row === null ? undefined : `tables.${vf.table}.rows.${esc(row.toString())}.${vf.label}`;
 }
 
 /** The products of the tariff: [{ id, label }]. */
 export function listProducts(tariff, L) {
-  return Object.entries(tariff.document.products ?? {}).map(([id, p]) => ({ id, label: L(p.label, id) }));
+  return Object.entries(tariff.document.products ?? {}).map(([id, p]) => ({ id, label: L(p.label, id, p) }));
 }
 
 /**
@@ -51,8 +66,8 @@ export function listProducts(tariff, L) {
 export function listRanges(tariff, L, describeFor) {
   const products = tariff.document.products ?? {};
   const walk = (r) => ({
-    id: r.id, label: L(r.label, r.id), display: r.display ?? null, description: describeFor(r),
-    products: (r.products ?? []).filter((id) => products[id]).map((id) => ({ id, label: L(products[id].label, id) })),
+    id: r.id, label: L(r.label, r.id, r), display: r.display ?? null, description: describeFor(r),
+    products: (r.products ?? []).filter((id) => products[id]).map((id) => ({ id, label: L(products[id].label, id, products[id]) })),
     ranges: (r.ranges ?? []).map(walk),
   });
   return (Array.isArray(tariff.document.ranges) ? tariff.document.ranges : []).map(walk);
@@ -76,7 +91,7 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
   const properties = def.properties.map((p) => {
     const s = state.get(p.id) ?? {};
     const out = {
-      id: p.id, label: L(p.label, p.id), type: p.type, group: p.group ?? null, stage: p.stage ?? 'quote',
+      id: p.id, label: L(p.label, p.id, p), type: p.type, group: p.group ?? null, stage: p.stage ?? 'quote',
       unit: p.unit ?? null,
       // bounds and step are shown only when the tariff writes them as numbers; an expression is not evaluated here
       min: typeof p.min === 'number' ? p.min : null, max: typeof p.max === 'number' ? p.max : null,
@@ -89,7 +104,7 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
     };
     if (p.type === 'choice') {
       const raw = Array.isArray(p.values) ? p.values : [];
-      out.values = choiceValues(tariff, p).map((v, i) => ({ id: v.id, label: L(v.label, v.id), media: firstImage(raw[i]?.media), description: desc(raw[i]) }));
+      out.values = choiceValues(tariff, p).map((v, i) => ({ id: v.id, label: L(v.label, v.id, valueKey(tariff, p, v)), media: firstImage(raw[i]?.media), description: desc(raw[i]) }));
     }
     return out;
   });
@@ -106,9 +121,9 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
     entries.forEach((e, i) => { if (c.accepts.includes(e?.product ?? c.accepts[0])) eligible.push(i); });
     const inputIndexes = userPlaced ? eligible.slice(0, max ?? undefined) : [0];
     return {
-      id: c.id, label: L(c.label, c.id), description: desc(c), of: c.of ?? null, position: c.position ?? null,
+      id: c.id, label: L(c.label, c.id, def.bases.get(c.of)?.item ?? c), description: desc(c), of: c.of ?? null, position: c.position ?? null,
       assembly: c.assembly ?? null, // 'integrated' | 'supplied' | null (section 6): how the instances reach the customer; presentation only
-      accepts: c.accepts.map((id) => ({ id, label: L(tariff.document.products?.[id]?.label, id) })),
+      accepts: c.accepts.map((id) => ({ id, label: L(tariff.document.products?.[id]?.label, id, tariff.document.products?.[id]) })),
       min: c.min ?? 0, max, userPlaced,
       instances: (entry?.instances ?? []).map((inst, j) => {
         const inputIndex = inputIndexes[j] ?? j;
@@ -118,13 +133,13 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
   });
 
   return {
-    product: productId, label: L(def.product.label, productId), media: firstImage(def.product.media), description: desc(def.product),
+    product: productId, label: L(def.product.label, productId, def.product), media: firstImage(def.product.media), description: desc(def.product),
     // measures (section 4.4): the value of the item itself and the total (value x quantity, components included)
-    measures: (itemResult.measures ?? []).map((m) => ({ id: m.id, label: L(def.measures.get(m.id)?.label, m.id), unit: m.unit, value: m.value, total: m.total })),
+    measures: (itemResult.measures ?? []).map((m) => ({ id: m.id, label: L(def.measures.get(m.id)?.label, m.id, def.measures.get(m.id)), unit: m.unit, value: m.value, total: m.total })),
     // performances (section 4.5): the item's own, stated characteristics, with the label of the tariff; not aggregated
     performances: (itemResult.performances ?? []).map((p) => {
       const raw = def.performances.get(p.id);
-      return { id: p.id, label: L(raw?.label, p.id), value: p.value, unit: p.unit ?? null, unitText: p.unitText ?? null, standard: p.standard ?? null, description: desc(raw) };
+      return { id: p.id, label: L(raw?.label, p.id, raw), value: p.value, unit: p.unit ?? null, unitText: p.unitText ?? null, standard: p.standard ?? null, description: desc(raw) };
     }),
     // certifications (section 4.6) that apply to the item: badges
     certifications: (itemResult.certifications ?? []).map((c) => certificationBadge(c, def.certifications.get(c.id), L)),
@@ -134,7 +149,7 @@ export function describeItem(tariff, L, productId, itemResult, inputNode, wordin
     quantity: itemResult.quantity, status: itemResult.status, messages: itemResult.messages, lines: itemResult.lines,
     unitTotal: itemResult.unitTotal ?? null, total: itemResult.total ?? null, orderCode: itemResult.orderCode ?? null,
     ignored: itemResult.ignored ?? [], rejected: itemResult.rejected ?? [],
-    groups: def.groups.map((g) => ({ id: g.id, label: L(g.label, g.id) })),
+    groups: def.groups.map((g) => ({ id: g.id, label: L(g.label, g.id, g) })),
     properties, components,
   };
 }

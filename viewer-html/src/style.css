@@ -41,6 +41,8 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--paper);color:var(--ink);font:var(--t-md)/1.5 var(--sans);-webkit-font-smoothing:antialiased}
 body.no-scroll{overflow:hidden}
 h1,h2,h3,h4{margin:0;line-height:1.2;letter-spacing:-.01em}
+.oqf-boot{margin:0;padding:var(--s7) var(--s4);text-align:center;color:var(--muted)}
+.oqf-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 p{margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}

@@ -441,8 +441,8 @@
       "kind": "filter",
       "category": "price",
       "summary": {
-        "en": "The smallest base price of a product (the amount of its line `base`), the one of \"from\". Fixing a dimension or a choice narrows the search. Formatted by a format filter it is a marked element, replayed by the check (as for `amount`).",
-        "fr": "Le plus petit prix de base d'un produit (le montant de sa ligne `base`), celui de « à partir de ». Fixer une dimension ou un choix restreint la recherche. Formaté par un filtre de format, c'est un élément marqué, rejoué par le contrôle (comme pour `amount`)."
+        "en": "The smallest price of a product, the one of \"from\": the smallest unit total of an article that can be made. Fixing a dimension or a choice narrows the search. When it cannot be computed safely, an error. Formatted by a format filter it is a marked element, replayed by the check (as for `amount`).",
+        "fr": "Le plus petit prix d’un produit, celui de « à partir de » : le plus petit total unitaire d’un article fabricable. Fixer une dimension ou un choix restreint la recherche. S’il ne peut pas être calculé de façon sûre, une erreur. Formaté par un filtre de format, c’est un élément marqué, rejoué par le contrôle (comme pour `amount`)."
       },
       "parameters": [
         {
@@ -540,8 +540,8 @@
         {
           "id": "minimum-all",
           "title": {
-            "en": "The smallest base price of the grid.",
-            "fr": "Le plus petit prix de base de la grille."
+            "en": "The smallest price of an article of the product.",
+            "fr": "Le plus petit prix d’un article du produit."
           },
           "package": "examples/roller-shutter",
           "template": "{{ \"vr_alu37\" | minimum }}",
@@ -1477,8 +1477,8 @@
       "kind": "tag",
       "category": "price",
       "summary": {
-        "en": "Prints the price of a product (its unit total) for dimensions and choices, computed by the reader, and marks it (`data-amount`). An amount that has no price (a dimension that cannot be made, a refused choice) becomes a visible error.",
-        "fr": "Écrit le prix d'un produit (son total unitaire) pour des dimensions et des choix, calculé par le lecteur, et le marque (`data-amount`). Un montant sans prix (dimension non réalisable, choix refusé) devient une erreur visible."
+        "en": "Prints the price of a product for dimensions and choices, computed by the reader, and marks it (`data-amount`): its unit total, or with `price: \"base\"` its base price alone (the lines `base` and those of the choices given), for a product with or without a price table. An amount that has no price (a dimension that cannot be made, a refused choice) becomes a visible error.",
+        "fr": "Écrit le prix d’un produit pour des dimensions et des choix, calculé par le lecteur, et le marque (`data-amount`) : son total unitaire, ou avec `price: \"base\"` son prix de base seul (les lignes `base` et celles des choix donnés), pour un produit avec ou sans tableau de prix. Un montant sans prix (dimension non réalisable, choix refusé) devient une erreur visible."
       },
       "parameters": [
         {
@@ -1617,6 +1617,23 @@
               "property"
             ]
           }
+        },
+        {
+          "name": "price",
+          "aliases": {
+            "fr": "price"
+          },
+          "type": "choice",
+          "summary": {
+            "en": "Which price: \"total\" (default) the unit total, \"base\" the base price alone.",
+            "fr": "Quel prix : \"total\" (par défaut) le total unitaire, \"base\" le prix de base seul."
+          },
+          "values": {
+            "list": [
+              "base",
+              "total"
+            ]
+          }
         }
       ],
       "returns": {
@@ -1670,8 +1687,8 @@
       "kind": "tag",
       "category": "price",
       "summary": {
-        "en": "Prints \"from\" followed by the smallest base price of the product (the smallest of the prices the reader computes over the whole table). The element carries the input of the cheapest cell, so that the check can replay it.",
-        "fr": "Écrit « à partir de » suivi du plus petit prix de base du produit (le minimum des prix que le lecteur calcule sur tout le tableau). L'élément porte la saisie de la case la moins chère, pour que le contrôle puisse la rejouer."
+        "en": "Prints \"from\" followed by the smallest price of the product: the smallest unit total of an article that can be made, over the dimensions of the tables, the choices, the components and the other numbers. When it cannot be computed safely in a reasonable time, an error: never a price that may not be the smallest. The element carries the input of that article, so that the check can replay it.",
+        "fr": "Écrit « à partir de » suivi du plus petit prix du produit : le plus petit total unitaire d’un article fabricable, sur les dimensions des tableaux, les choix, les composants et les autres nombres. S’il ne peut pas être calculé de façon sûre dans un temps raisonnable, une erreur : jamais un prix qui n’est peut-être pas le plus petit. L’élément porte la saisie de cet article, pour que le contrôle puisse la rejouer."
       },
       "parameters": [
         {
@@ -1873,8 +1890,8 @@
       "kind": "tag",
       "category": "option",
       "summary": {
-        "en": "Prints an option: its label, and its surcharge computed by the reader when the dimensions are given (or when the price is a constant). A value with no surcharge is written \"Included\" without an amount.",
-        "fr": "Écrit une option : son libellé et sa plus-value calculée par le lecteur quand les dimensions sont données (ou quand le prix est constant). Une valeur sans plus-value s'écrit « Inclus » sans montant."
+        "en": "Prints an option: its label, and its surcharge over the base price computed by the reader when the dimensions are given (or when the price is a constant). A free value is written \"Included\" without an amount; a value that does not apply there is said so, never \"Included\"; a value limited to some sizes or choices, or fitted by default for some, carries a mention.",
+        "fr": "Écrit une option : son libellé et sa plus-value sur le prix de base, calculée par le lecteur quand les dimensions sont données (ou quand le prix est constant). Une valeur gratuite s’écrit « Inclus » sans montant ; une valeur qui ne s’applique pas là est dite telle, jamais « Inclus » ; une valeur limitée à certaines dimensions ou certains choix, ou montée d’office pour certains, porte une mention."
       },
       "parameters": [
         {
@@ -2010,8 +2027,8 @@
           "package": "examples/roller-shutter",
           "template": "{% option \"vr_alu37.operation.radio\", width: 1200, height: 1500 %}",
           "output": {
-            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Motor with a remote control</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</span></span>",
-            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Moteur avec télécommande</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</span></span>"
+            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Motor with a remote control</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €<small class=\"oqf-option__limit\"> (fitted by default for some sizes or choices)</small></span></span>",
+            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__label\">Moteur avec télécommande</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €<small class=\"oqf-option__limit\"> (d’office pour certaines dimensions ou certains choix)</small></span></span>"
           }
         },
         {
@@ -2023,8 +2040,8 @@
           "package": "examples/roller-shutter",
           "template": "{% option \"vr_alu37.operation.radio\", width: 1200, height: 1500, display: \"price\" %}",
           "output": {
-            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</span></span>",
-            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</span></span>"
+            "en": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €<small class=\"oqf-option__limit\"> (fitted by default for some sizes or choices)</small></span></span>",
+            "fr": "<span class=\"oqf-option\" data-oqf=\"option\"><span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €<small class=\"oqf-option__limit\"> (d’office pour certaines dimensions ou certains choix)</small></span></span>"
           }
         }
       ],
@@ -2041,8 +2058,8 @@
       "kind": "tag",
       "category": "option",
       "summary": {
-        "en": "A table of all the values of a property of the product (label, surcharge computed by the reader when the dimensions are given). Without `property`, all the surcharges of the product.",
-        "fr": "Un tableau de toutes les valeurs d'une propriété du produit (libellé, plus-value calculée par le lecteur quand les dimensions sont données). Sans `property`, toutes les plus-values du produit."
+        "en": "A table of all the values of a property of the product (label, surcharge over the base price computed by the reader when the dimensions are given; \"Included\" and the mentions are those of `option`). Without `property`, all the surcharges of the product.",
+        "fr": "Un tableau de toutes les valeurs d’une propriété du produit (libellé, plus-value sur le prix de base calculée par le lecteur quand les dimensions sont données ; « Inclus » et les mentions sont ceux de `option`). Sans `property`, toutes les plus-values du produit."
       },
       "parameters": [
         {
@@ -2214,8 +2231,8 @@
           "package": "examples/roller-shutter",
           "template": "{% options product: \"vr_alu37\", property: \"operation\", width: 1200, height: 1500 %}",
           "output": {
-            "en": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>How to open the shutter</caption><tbody><tr><td class=\"oqf-option__label\">Strap to pull</td><td class=\"oqf-option__included\">Included</td></tr><tr><td class=\"oqf-option__label\">Handle to turn</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a switch</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a remote control</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €</td></tr><tr><td class=\"oqf-option__label\">Solar motor, no cable to run</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349.00 €</td></tr></tbody></table>",
-            "fr": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>Comment ouvrir le volet</caption><tbody><tr><td class=\"oqf-option__label\">Sangle à tirer</td><td class=\"oqf-option__included\">Inclus</td></tr><tr><td class=\"oqf-option__label\">Manivelle à tourner</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec interrupteur</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec télécommande</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur solaire, sans câble à tirer</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349,00 €</td></tr></tbody></table>"
+            "en": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>How to open the shutter</caption><tbody><tr><td class=\"oqf-option__label\">Strap to pull</td><td class=\"oqf-option__included\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"strap\"}' data-property=\"operation\">Included<small class=\"oqf-option__limit\"> (not for every size or choice)</small></td></tr><tr><td class=\"oqf-option__label\">Handle to turn</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a switch</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129.00 €</td></tr><tr><td class=\"oqf-option__label\">Motor with a remote control</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189.00 €<small class=\"oqf-option__limit\"> (fitted by default for some sizes or choices)</small></td></tr><tr><td class=\"oqf-option__label\">Solar motor, no cable to run</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349.00 €<small class=\"oqf-option__limit\"> (not for every size or choice)</small></td></tr></tbody></table>",
+            "fr": "<table class=\"oqf-options\" data-oqf=\"options\"><caption>Comment ouvrir le volet</caption><tbody><tr><td class=\"oqf-option__label\">Sangle à tirer</td><td class=\"oqf-option__included\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"strap\"}' data-property=\"operation\">Inclus<small class=\"oqf-option__limit\"> (selon les dimensions ou les choix)</small></td></tr><tr><td class=\"oqf-option__label\">Manivelle à tourner</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"crank\"}' data-amount=\"45.00\" data-line=\"operation\">+ 45,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec interrupteur</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"wired\"}' data-amount=\"129.00\" data-line=\"operation\">+ 129,00 €</td></tr><tr><td class=\"oqf-option__label\">Moteur avec télécommande</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"radio\"}' data-amount=\"189.00\" data-line=\"operation\">+ 189,00 €<small class=\"oqf-option__limit\"> (d’office pour certaines dimensions ou certains choix)</small></td></tr><tr><td class=\"oqf-option__label\">Moteur solaire, sans câble à tirer</td><td class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"operation\":\"solar\"}' data-amount=\"349.00\" data-line=\"operation\">+ 349,00 €<small class=\"oqf-option__limit\"> (selon les dimensions ou les choix)</small></td></tr></tbody></table>"
           }
         }
       ],
@@ -2238,8 +2255,8 @@
       "kind": "tag",
       "category": "table",
       "summary": {
-        "en": "The base price grid of a product: whole, a slice of dimensions, or for fixed choices (any property that the table depends on). Each cell is a price computed by the reader; a cell that cannot be made stays empty.",
-        "fr": "La grille de prix de base d'un produit : entière, une tranche de dimensions, ou pour des choix fixés (toute propriété dont le tableau dépend). Chaque case est un prix calculé par le lecteur ; une case non réalisable reste vide."
+        "en": "The base price grid of a product: whole, a slice of dimensions, or for fixed choices. Each cell is the base price computed by the reader (the lines `base`, and those of the choices given in `options`), never an option included without saying so; the grid says what comes on top. A cell stays empty only when no choice makes the article at these dimensions. `price: \"total\"` prints the unit total with the default choices instead, and says what it holds.",
+        "fr": "La grille de prix de base d’un produit : entière, une tranche de dimensions, ou pour des choix fixés. Chaque case est le prix de base calculé par le lecteur (les lignes `base`, et celles des choix donnés dans `options`), jamais une option comprise sans le dire ; la grille dit ce qui s’ajoute. Une case n’est vide que si aucun choix ne permet de faire l’article à ces dimensions. `price: \"total\"` imprime à la place le total unitaire avec les choix par défaut, et dit ce qu’il comprend."
       },
       "parameters": [
         {
@@ -2445,6 +2462,23 @@
             "dependsOn": [
               "product",
               "property"
+            ]
+          }
+        },
+        {
+          "name": "price",
+          "aliases": {
+            "fr": "price"
+          },
+          "type": "choice",
+          "summary": {
+            "en": "What a cell prints: \"base\" (default) the base price, \"total\" the unit total with the default choices.",
+            "fr": "Ce qu’imprime une case : \"base\" (par défaut) le prix de base, \"total\" le total unitaire avec les choix par défaut."
+          },
+          "values": {
+            "list": [
+              "base",
+              "total"
             ]
           }
         }
@@ -3450,8 +3484,8 @@
             }
           },
           "output": {
-            "en": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">White</span> <span class=\"oqf-option__included\">Included</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Anthracite grey</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15.92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Golden oak</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24.88 €</span></li></ul>",
-            "fr": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">Blanc</span> <span class=\"oqf-option__included\">Inclus</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Gris anthracite</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15,92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Chêne doré</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24,88 €</span></li></ul>"
+            "en": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">White</span> <span class=\"oqf-option__included\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"white\"}' data-property=\"slat_color\">Included</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Anthracite grey</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15.92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Golden oak</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24.88 €</span></li></ul>",
+            "fr": "<ul class=\"oqf-swatch\" data-oqf=\"swatch\" data-product=\"vr_alu37\" data-property=\"slat_color\" style=\"--oqf-columns:3\"><li class=\"oqf-swatch__cell\" data-value=\"white\"><i class=\"oqf-swatch__dot\" style=\"background:#f1f0ea\"></i><span class=\"oqf-swatch__label\">Blanc</span> <span class=\"oqf-option__included\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"white\"}' data-property=\"slat_color\">Inclus</span></li><li class=\"oqf-swatch__cell\" data-value=\"grey\"><i class=\"oqf-swatch__dot\" style=\"background:#8b8c8d\"></i><span class=\"oqf-swatch__label\">Gris anthracite</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"grey\"}' data-amount=\"15.92\" data-line=\"slat_color\">+ 15,92 €</span></li><li class=\"oqf-swatch__cell\" data-value=\"oak\"><i class=\"oqf-swatch__dot\" style=\"background:#8b5a2b\"></i><span class=\"oqf-swatch__label\">Chêne doré</span> <span class=\"oqf-option__price oqf-price\" data-product=\"vr_alu37\" data-input='{\"width\":1200,\"height\":1500,\"slat_color\":\"oak\"}' data-amount=\"24.88\" data-line=\"slat_color\">+ 24,88 €</span></li></ul>"
           }
         }
       ],

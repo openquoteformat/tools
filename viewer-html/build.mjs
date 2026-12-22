@@ -83,6 +83,7 @@ const css = readFileSync(join(here, 'src', 'style.css'), 'utf8').replace(/\/\*[\
 function page(plugin = '') {
   // no network except what "open from a URL" needs: https fetches (and the images of that package); the 3D demo build also allows workers
   const csp = `default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob: https:; connect-src https:; ${plugin ? "worker-src blob:; " : ''}base-uri 'none'; form-action 'none'`;
+  // the content of #root is what shows while the rest of the file is downloading; React replaces it
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -95,8 +96,8 @@ function page(plugin = '') {
 <style>${css}</style>
 </head>
 <body>
-<div id="root"></div>
-<noscript>This viewer needs JavaScript. It runs entirely in your browser and sends nothing anywhere.</noscript>
+<div id="root"><h1 class="oqf-sr">OpenQuote Format viewer and configurator</h1><p class="oqf-boot">Loading… <span lang="fr">Chargement…</span></p></div>
+<noscript><style>.oqf-boot{display:none}</style>This viewer needs JavaScript. It runs entirely in your browser and sends nothing anywhere.</noscript>
 ${plugin ? `<script>${plugin.replace(/<\/script/gi, '<\\/script')}</script>\n` : ''}<script>${js}</script>
 </body>
 </html>

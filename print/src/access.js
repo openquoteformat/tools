@@ -231,6 +231,44 @@ export function createAccess(pkg, L, opt) {
     for (const v of prop.allowed) { const c = T.cheapestChoice(pid, { ...fixed, [prop.id]: v }, depth + 1); if (c && (best === null || cents(c.amount) < cents(best.amount))) best = c; }
     return best;
   };
+  /**
+   * The article at `values`, with a choice that the tariff accepts when the defaults give none (a default not allowed at these dimensions, a
+   * required choice without value): { r: the evaluation, with: the choices added }, or null when no choice (up to 3 of them) makes it.
+   * Among the fewest choices that work, the one with the smallest base price.
+   */
+  const makeableMemo = new Map();
+  T.makeable = (pid, values) => {
+    const key = pid + '|' + JSON.stringify(values);
+    if (makeableMemo.has(key)) return makeableMemo.get(key);
+    let found = null, level = [{}], left = 200;
+    const seen = new Set(['{}']);
+    for (let depth = 0; depth <= 3 && !found && level.length && left > 0; depth++) {
+      const next = [];
+      for (const extra of level) {
+        if (left-- <= 0) break;
+        const r = T.evaluate(pid, { ...values, ...extra });
+        if (r.ok) { const b = T.basePart(r.res); if (b !== null && (!found || b < found.base)) found = { r, with: extra, base: b }; continue; }
+        if (found || depth === 3) continue;
+        for (const st of r.res.properties) {
+          if (!st.visible || st.id in values || st.id in extra) continue;
+          const prop = T.def(pid).properties.find((p) => p.id === st.id);
+          for (const v of prop?.type === 'choice' ? st.allowed ?? [] : prop?.type === 'boolean' ? [!st.value] : []) {
+            const more = { ...extra, [st.id]: v }, k = JSON.stringify(Object.entries(more).sort());
+            if (!seen.has(k)) { seen.add(k); next.push(more); }
+          }
+        }
+      }
+      level = next;
+    }
+    makeableMemo.set(key, found);
+    return found;
+  };
+  /** In cents: the lines of kind `base` of a result, plus those whose id is in `included`; null when there is no base line. */
+  T.basePart = (res, included = []) => {
+    if (!res.lines.some((l) => l.kind === 'base' && l.amount != null)) return null;
+    return res.lines.filter((l) => l.amount != null && (l.kind === 'base' || (l.kind !== 'eco' && included.includes(l.id)))).reduce((n, l) => n + cents(l.amount), 0n);
+  };
+
   /** Smallest base price: minimum of the reader `unitTotal` over every cell of the table (`fixed` properties restrict the search). */
   T.minimum = (pid, fixed = {}, forceGrid = null) => {
     const mod = T.model(pid), g = forceGrid ?? mod.grid;
@@ -267,13 +305,199 @@ export function createAccess(pkg, L, opt) {
     const withIt = { ...input, [prop.id]: valueId };
     const r = T.evaluate(pid, withIt);
     if (!r.ok) return { available: false, reason: T.whyNoPrice(pid, withIt, r) };
+    // the reader puts aside a choice that this configuration does not offer (hidden, or not allowed) and prices the rest: that price is not its price
+    const state = r.res.properties.find((p) => p.id === prop.id);
+    if (!state?.visible || String(state.value) !== String(valueId)) return { available: false, depends: true, reason: 'it depends on the dimensions or on another choice' };
     const line = r.res.lines.find((l) => l.id === prop.id);
     if (line) return { available: true, amount: String(line.amount), line };
     const without = T.evaluate(pid, input);
-    if (!without.ok) return { available: true, amount: '0.00', line: null };
-    const d = cents(r.amount) - cents(without.amount);
+    if (!without.ok) { // nothing to compare with: only a value that carries no price is known to add nothing
+      const value = prop.type === 'choice' ? T.valuesOf(prop).find((v) => v.id === valueId) : prop;
+      return value?.price === undefined ? { available: true, amount: '0.00', line: null } : { available: false, depends: true, reason: 'its supplement depends on another choice' };
+    }
+    // a supplement is counted from the base price, not from the configuration by default: the line that the default value of this property adds is taken off
+    const own = without.res.lines.find((l) => l.id === prop.id);
+    // a value with no price of its own that leaves the base price as it is adds nothing (a percentage counted on the default option is not its price)
+    const chosen = prop.type === 'choice' ? T.valuesOf(prop).find((v) => v.id === valueId) : null;
+    if (own && chosen && !Number(chosen.price?.amount ?? chosen.price ?? 0) && T.basePart(r.res) === T.basePart(without.res)) return { available: true, amount: '0.00', line: null };
+    const d = cents(r.amount) - cents(without.amount) + (own?.amount != null ? cents(own.amount) : 0n);
     const a = d < 0n ? -d : d;
-    return { available: true, amount: (d < 0n ? '-' : '') + (a / 100n).toString() + '.' + (a % 100n).toString().padStart(2, '0'), line: null, difference: true };
+    return { available: true, amount: (d < 0n ? '-' : '') + (a / 100n).toString() + '.' + (a % 100n).toString().padStart(2, '0'), line: null, difference: true, offset: own ? prop.id : undefined };
+  };
+  /**
+   * The smallest price of an article that can be made. Two properties or components are linked when one expression that bears on the price reads
+   * both (a price table, a condition, a formula, a rule). What nothing links only adds its own amount and is minimised apart; in a linked set one
+   * property is fixed at each of its values in turn, which cuts the set into smaller ones. When that is still too long, an error: never a price
+   * that may not be the smallest. A number is tried at its default, at its minimum, at the values of its table and at the thresholds that the
+   * tariff compares it with (`width >= 1350`); then the number found is lowered as far as the article can still be made.
+   */
+  const smallestMemo = new Map();
+  T.smallest = (pid, fixed = {}, stack = []) => {
+    const key = pid + '|' + JSON.stringify(fixed);
+    if (smallestMemo.has(key)) return smallestMemo.get(key);
+    const def = T.def(pid), mod = T.model(pid);
+    const grids = mod.grid ? [mod.grid] : (mod.branches ?? []).map((b) => b.grid);
+    const axes = new Map();
+    for (const g of grids) for (const a of g.axes) if (a.prop) axes.set(a.prop, new Set([...(axes.get(a.prop) ?? []), ...(a.numeric ? a.values : T.sliceValues(a))]));
+    // variables that one expression reads together are linked
+    const nodes = new Set([...def.properties, ...(def.components ?? [])].map((x) => x.id));
+    const linked = new Map([...nodes].map((id) => [id, new Set()]));
+    const words = (node) => (JSON.stringify(node, (k, v) => (k === 'label' || k === 'description' || k === 'message' || k === 'id' ? undefined : v)) ?? '').match(/[\w-]+/g) ?? [];
+    // a computed value or a measure stands for what it reads
+    const via = new Map([...(def.computed ?? []).map((c) => [c.id, c]), ...Object.entries(def.measures ?? {})]);
+    const refs = (entry, seen = new Set()) => words(entry).flatMap((w) => (nodes.has(w) ? [w] : via.has(w) && !seen.has(w) ? refs(via.get(w), new Set([...seen, w])) : []));
+    // what is only shown (drawing, order code, performances, marks, warnings) links no price
+    const unpriced = new Set(['label', 'description', 'visual', 'orderCode', 'performances', 'measures', 'certifications', 'groups', 'computed', 'x-sources', 'product']);
+    for (const [member, list] of Object.entries(def)) {
+      if (unpriced.has(member)) continue;
+      for (const entry of Array.isArray(list) ? list : [list]) {
+        if (member === 'rules' && (entry.effect === 'info' || entry.effect === 'warn')) continue;
+        const own = nodes.has(entry?.id) ? [entry.id] : [];
+        const ids = [...new Set([...own, ...refs(entry)])];
+        for (const x of ids) for (const y of ids) if (x !== y) linked.get(x).add(y);
+      }
+    }
+    // the values where a condition on a number changes: where each stretch of numbers starts (the smallest number of a stretch is its cheapest)
+    const expressions = JSON.stringify(def, (k, v) => (k === 'label' || k === 'description' || k === 'message' || k === 'visual' ? undefined : v)).replace(/\\"/g, "'");
+    const thresholds = (prop) => {
+      const step = prop.step ?? 1, found = new Set(), mirror = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '==': '==', '!=': '!=' };
+      const note = (op, n) => {
+        const starts = { '<': [n], '>=': [n], '>': [n + step], '<=': [n + step] }[op] ?? [n, n + step];
+        for (const v of starts.map((x) => Math.ceil(x / step) * step)) if (v >= (prop.min ?? -Infinity) && v <= (prop.max ?? Infinity)) found.add(v);
+      };
+      const id = `(?<![\\w.-])${prop.id.replace(/[^\w]/g, '\\$&')}(?![\\w.-])`, op = '\\s*(<=|>=|==|!=|<|>)\\s*', num = '(\\d+(?:\\.\\d+)?)';
+      for (const m of expressions.matchAll(new RegExp(id + op + num, 'g'))) note(m[1], Number(m[2]));
+      for (const m of expressions.matchAll(new RegExp(`(?<![\\w.])${num}${op}${id}`, 'g'))) note(mirror[m[2]], Number(m[1]));
+      return [...found];
+    };
+    const variables = [];
+    const add = (id, set, values) => variables.push({ id, set, values, get: (input) => input[id] ?? input.components?.[id] });
+    const solved = new Map(); // the best values of a set depend only on the values linked to it: found once
+    const property = (id) => (input, v) => { if (v === undefined) delete input[id]; else input[id] = v; };
+    for (const prop of def.properties) {
+      if (fixed[prop.id] !== undefined) continue;
+      let values;
+      if (axes.has(prop.id)) values = [...new Set([...axes.get(prop.id), ...(prop.type === 'number' ? [prop.min, ...thresholds(prop)].filter((v) => typeof v === 'number') : [])])];
+      else if (prop.type === 'choice') {
+        // values that nothing names and that differ only by their label and their amount behave alike: the cheapest stands for them
+        const named = new Set((JSON.stringify([def, pkg.document.tables, pkg.document.products], (k, v) => (v === prop || k === 'label' || k === 'description' ? undefined : v)) ?? '').match(/[\w-]+/g));
+        const alike = new Map();
+        for (const v of L.choiceValues(pkg, prop)) {
+          const fixedAmount = v.price === undefined || /^\d+(\.\d+)?$/.test(String(v.price?.amount ?? v.price));
+          const { id, label, description, price, ...rest } = v.raw ?? { id: v.id };
+          const k = named.has(String(v.id)) || !fixedAmount || !v.raw ? v.id : JSON.stringify([rest, typeof v.price === 'object' && v.price ? { ...v.price, amount: undefined } : v.price === undefined ? null : 0]);
+          const was = alike.get(k);
+          if (!was || Number(v.price?.amount ?? v.price ?? 0) < Number(was.price?.amount ?? was.price ?? 0)) alike.set(k, v);
+        }
+        values = [...alike.values()].map((v) => v.id);
+        if (!values.length) continue;
+      } else if (prop.type === 'boolean') values = [false, true];
+      else if (prop.type === 'number' && typeof prop.min === 'number') values = [...new Set([undefined, prop.min, ...thresholds(prop)])];
+      else continue;
+      add(prop.id, property(prop.id), values);
+    }
+    for (const comp of def.components ?? []) {
+      if (fixed.components?.[comp.id] !== undefined) continue;
+      const min = comp.min ?? 0, decided = comp.presentWhen !== undefined;
+      const options = [!decided && min === 0 ? [] : undefined];
+      for (const product of comp.accepts ?? []) {
+        if (stack.includes(product)) continue;
+        const inner = T.smallest(product, {}, [...stack, pid])?.full; // every choice written: the article may give this component other defaults
+        const { components, ...values } = inner ?? {};
+        const entries = [{ product }, ...(inner ? [{ product, values, ...(components ? { components } : {}) }] : [])];
+        // a small number of a component (leaves, slats) is judged inside the article, which gives its dimensions: every value is tried there
+        if (inner) for (const prop of T.def(product).properties) {
+          const step = prop.step ?? 1, count = prop.type === 'number' ? Math.floor((prop.max - prop.min) / step) + 1 : NaN;
+          if (count > 1 && count <= 12) for (let i = 0; i < count; i++) entries.push({ product, values: { ...values, [prop.id]: prop.min + i * step }, ...(components ? { components } : {}) });
+        }
+        for (const e of entries) options.push(Array(decided ? 1 : Math.max(1, min)).fill(e));
+      }
+      const set = (input, v) => { const all = { ...input.components }; if (v === undefined) delete all[comp.id]; else all[comp.id] = v; input.components = all; };
+      add(comp.id, set, options);
+    }
+    const tooMany = () => new OqfError('price-unavailable', `The smallest price of ${pid} cannot be computed safely in a reasonable time. Give some choices, or write the price of a configuration with price.`);
+    let best = null, tries = 0;
+    const until = Date.now() + 60000;
+    // how far an input is from an article: nothing wrong (0) and its amount, or the number of things wrong
+    const score = (input) => {
+      if (++tries > 150000 || Date.now() > until) throw tooMany();
+      const r = T.evaluate(pid, input);
+      return r.ok ? { wrong: 0, amount: r.amount } : { wrong: 1 + r.res.rejected.length + (r.res.messages ?? []).filter((m) => m.severity === 'error').length };
+    };
+    const better = (a, b) => a.wrong < b.wrong || (a.wrong === 0 && b.wrong === 0 && cents(a.amount) < cents(b.amount));
+    // the sets of variables that nothing links to each other, among `list`
+    const parts = (list) => {
+      const left = new Map(list.map((v) => [v.id, v])), out = [];
+      for (const v of list) {
+        if (!left.delete(v.id)) continue;
+        const part = [v];
+        for (let i = 0; i < part.length; i++) for (const id of linked.get(part[i].id)) { const w = left.get(id); if (w) { left.delete(id); part.push(w); } }
+        out.push(part);
+      }
+      return out;
+    };
+    const solve = (list, start) => {
+      let here = start;
+      // the sets do not bear on each other: one pass is enough, except when something was wrong (a set cannot be judged by its amount while
+      // another one still makes the article impossible)
+      const sets = parts(list);
+      for (let pass = 0, again = true; again && pass < 3; pass++) {
+        const before = here;
+        for (const part of sets) {
+          const inside = new Set(part.map((v) => v.id));
+          const around = [...new Set(part.flatMap((v) => [...linked.get(v.id)]))].filter((id) => !inside.has(id)).sort();
+          const known = JSON.stringify([[...inside].sort(), around.map((id) => [id, here.input[id] ?? here.input.components?.[id] ?? null])]);
+          const done = solved.get(known);
+          if (done) {
+            const input = { ...here.input };
+            part.forEach((v, i) => v.set(input, done[i]));
+            const next = { input, s: score(input) };
+            if (!next.s.wrong) { if (better(next.s, here.s)) here = next; continue; }
+          }
+          const degree = (v) => part.filter((w) => linked.get(v.id).has(w.id)).length;
+          const pivot = [...part].sort((a, b) => degree(b) - degree(a) || a.values.length - b.values.length)[0];
+          const rest = part.filter((v) => v !== pivot);
+          let top = here;
+          for (const v of pivot.values) {
+            const input = { ...here.input }; pivot.set(input, v);
+            let next = { input, s: score(input) };
+            if (rest.length) next = solve(rest, next);
+            if (better(next.s, top.s)) top = next;
+          }
+          here = top;
+          if (part.length > 1 && !top.s.wrong) solved.set(known, part.map((v) => v.get(top.input)));
+        }
+        again = sets.length > 1 && !!before.s.wrong && here !== before;
+      }
+      return here;
+    };
+    let end = solve(variables, { input: { ...fixed }, s: score({ ...fixed }) });
+    // a limit reached through a computed value (`bay_width >= 450`) is no threshold of the number itself: lower the number until the article is refused
+    if (!end.s.wrong) for (const prop of def.properties) {
+      if (prop.type !== 'number' || typeof prop.min !== 'number' || fixed[prop.id] !== undefined) continue;
+      const now = Number(end.input[prop.id] ?? T.evaluate(pid, end.input).res.properties.find((p) => p.id === prop.id)?.value);
+      const step = prop.step ?? 1;
+      let refused = -1, made = Math.round((now - prop.min) / step);
+      while (made - refused > 1) {
+        const middle = Math.floor((made + refused) / 2), input = { ...end.input, [prop.id]: prop.min + middle * step }, s = score(input);
+        if (s.wrong) refused = middle; else { made = middle; if (better(s, end.s)) end = { input, s }; }
+      }
+    }
+    if (!end.s.wrong) {
+      // the input kept is the shortest that gives this price: a choice that the defaults make anyway is not written
+      const input = end.input, full = { ...input };
+      const drop = (from, k) => {
+        if (from[k] === undefined) return;
+        const { [k]: was, ...rest } = from, r = T.evaluate(pid, k in (input.components ?? {}) ? { ...input, components: rest } : rest);
+        if (r.ok && cents(r.amount) === cents(end.s.amount)) delete from[k];
+      };
+      for (const k of Object.keys(input)) if (k !== 'components' && !(k in fixed) && !axes.has(k)) drop(input, k);
+      if (input.components) for (const k of Object.keys(input.components)) if (!(k in (fixed.components ?? {}))) drop(input.components, k);
+      if (input.components && !Object.keys(input.components).length) delete input.components;
+      best = { amount: end.s.amount, input, full };
+    }
+    smallestMemo.set(key, best);
+    return best;
   };
   /** Reference dimensions to evaluate a constant option: the cheapest cell of the table. */
   T.reference = (pid) => T.minimum(pid, {})?.input ?? {};

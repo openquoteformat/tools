@@ -184,15 +184,16 @@ export function createAccess(pkg, L, opt) {
   T.sliceValues = (ax) => { const v = T.valuesOf(ax.property).map((x) => x.id); return ax.derived ? v : v.filter((x) => ax.values.includes(x)); };
 
   // ---- evaluation (the reader) ---------------------------------------------------------------------------------------
-  /** Evaluates a product for an input (cached). The amount is the decimal `unitTotal` of the reader. */
-  T.evaluate = (pid, values) => {
-    const key = pid + '|' + JSON.stringify(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const inputKey = (values) => JSON.stringify(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)));
+  /** Evaluates a product for an input (cached, unless `keep` is false). The amount is the decimal `unitTotal` of the reader. */
+  T.evaluate = (pid, values, keep = true) => {
+    const key = pid + '|' + inputKey(values);
     if (evalMemo.has(key)) return evalMemo.get(key);
     const { components, ...own } = values; // `components` is the reader's input for the components (see componentsInput), not a property
     const res = L.evaluate(pkg, { product: pid, values: own, ...(components ? { components } : {}), ...(opt.language ? { language: opt.language } : {}) });
     const ok = res.status === 'ok' && !(res.rejected?.length) && res.unitTotal != null;
     const r = { res, ok, amount: ok ? String(res.unitTotal) : null };
-    evalMemo.set(key, r);
+    if (keep) evalMemo.set(key, r);
     return r;
   };
   /** Why an evaluation gave no price (reader messages + range check of the dimensions). */
@@ -332,6 +333,10 @@ export function createAccess(pkg, L, opt) {
    * tariff compares it with (`width >= 1350`); then the number found is lowered as far as the article can still be made.
    */
   const smallestMemo = new Map();
+  // shared by every search on a product (one per value of its options): the best values of a linked set, and how far each input is from an article.
+  // The full results of the reader are not kept: a product can need tens of thousands of evaluations, and their memory slows everything down
+  const solvedOf = new Map(), scoresOf = new Map(), kindsOf = new Map();
+  const shared = (store, pid) => store.get(pid) ?? store.set(pid, new Map()).get(pid);
   T.smallest = (pid, fixed = {}, stack = []) => {
     const key = pid + '|' + JSON.stringify(fixed);
     if (smallestMemo.has(key)) return smallestMemo.get(key);
@@ -370,22 +375,52 @@ export function createAccess(pkg, L, opt) {
       for (const m of expressions.matchAll(new RegExp(`(?<![\\w.])${num}${op}${id}`, 'g'))) note(mirror[m[2]], Number(m[1]));
       return [...found];
     };
+    const text = (x, skip) => JSON.stringify(x, (k, v) => (['label', 'description', 'message', 'visual', 'orderCode'].includes(k) || skip?.(v) ? undefined : v)) ?? '';
+    // What tells the values of a choice apart, for the price: two values of the same kind differ only by their label and their fixed amount. A value that
+    // an expression or a table names is alone in its kind. The values read from the rows of a table are compared on the columns that an expression reads
+    const kinds = shared(kindsOf, pid);
+    const kindOf = (prop) => {
+      if (kinds.has(prop.id)) return kinds.get(prop.id);
+      const doc = pkg.document, from = prop.valuesFrom, own = from && doc.tables?.[from.table];
+      const used = [def, doc.products, doc.blocks, doc.tables];
+      const named = new Set(text(used, (v) => v === prop || (own && v === own)).match(/[\w-]+/g));
+      // a column is read as `colour.surcharge` or `row.surcharge`, or by a function on the table: `lookup(ral, colour, surcharge)`
+      const said = from ? text(used) : '', read = new Set([...said.matchAll(/\.\s*([A-Za-z_]\w*)/g)].map((m) => m[1]));
+      if (from) for (const m of said.matchAll(new RegExp(`\\(\\s*${from.table.replace(/[^\w]/g, '\\$&')}\\s*,([^"]*)`, 'g'))) for (const w of m[1].match(/\w+/g) ?? []) read.add(w);
+      const out = new Map();
+      for (const v of L.choiceValues(pkg, prop)) {
+        const fixedAmount = v.price === undefined || /^\d+(\.\d+)?$/.test(String(v.price?.amount ?? v.price));
+        const { id, label, description, price, ...rest } = v.raw ?? { id: v.id };
+        let k = v.id;
+        if (named.has(String(v.id)) || prop.default === v.id) k = v.id;
+        else if (v.row) k = JSON.stringify(['row', Object.entries(v.row).filter(([c]) => read.has(c)), v.price ?? null, v.allowedWhen ?? null]);
+        else if (fixedAmount && v.raw) k = JSON.stringify([rest, typeof v.price === 'object' && v.price ? { ...v.price, amount: undefined } : v.price === undefined ? null : 0]);
+        out.set(v.id, k);
+      }
+      kinds.set(prop.id, out);
+      return out;
+    };
+    // a value whose condition reads nothing of the article is allowed always or never: the reader is asked once
+    const never = (prop, v) => {
+      const condition = v.allowedWhen ?? v.raw?.allowedWhen;
+      if (typeof condition !== 'string' || refs([condition]).length || (def.computed ?? []).some((c) => words([condition]).includes(c.id))) return false;
+      const allowed = T.evaluate(pid, {}).res.properties?.find((x) => x.id === prop.id)?.allowed;
+      return Array.isArray(allowed) && !allowed.includes(v.id);
+    };
     const variables = [];
     const add = (id, set, values) => variables.push({ id, set, values, get: (input) => input[id] ?? input.components?.[id] });
-    const solved = new Map(); // the best values of a set depend only on the values linked to it: found once
+    const solved = shared(solvedOf, pid), scores = shared(scoresOf, pid); // the best values of a set depend only on the values linked to it: found once
     const property = (id) => (input, v) => { if (v === undefined) delete input[id]; else input[id] = v; };
     for (const prop of def.properties) {
       if (fixed[prop.id] !== undefined) continue;
       let values;
       if (axes.has(prop.id)) values = [...new Set([...axes.get(prop.id), ...(prop.type === 'number' ? [prop.min, ...thresholds(prop)].filter((v) => typeof v === 'number') : [])])];
       else if (prop.type === 'choice') {
-        // values that nothing names and that differ only by their label and their amount behave alike: the cheapest stands for them
-        const named = new Set((JSON.stringify([def, pkg.document.tables, pkg.document.products], (k, v) => (v === prop || k === 'label' || k === 'description' ? undefined : v)) ?? '').match(/[\w-]+/g));
+        // values that behave alike: the cheapest stands for them
         const alike = new Map();
         for (const v of L.choiceValues(pkg, prop)) {
-          const fixedAmount = v.price === undefined || /^\d+(\.\d+)?$/.test(String(v.price?.amount ?? v.price));
-          const { id, label, description, price, ...rest } = v.raw ?? { id: v.id };
-          const k = named.has(String(v.id)) || !fixedAmount || !v.raw ? v.id : JSON.stringify([rest, typeof v.price === 'object' && v.price ? { ...v.price, amount: undefined } : v.price === undefined ? null : 0]);
+          if (never(prop, v)) continue;
+          const k = kindOf(prop).get(v.id);
           const was = alike.get(k);
           if (!was || Number(v.price?.amount ?? v.price ?? 0) < Number(was.price?.amount ?? was.price ?? 0)) alike.set(k, v);
         }
@@ -420,9 +455,13 @@ export function createAccess(pkg, L, opt) {
     const until = Date.now() + 60000;
     // how far an input is from an article: nothing wrong (0) and its amount, or the number of things wrong
     const score = (input) => {
+      const id = inputKey(input), was = scores.get(id);
+      if (was) return was;
       if (++tries > 150000 || Date.now() > until) throw tooMany();
-      const r = T.evaluate(pid, input);
-      return r.ok ? { wrong: 0, amount: r.amount } : { wrong: 1 + r.res.rejected.length + (r.res.messages ?? []).filter((m) => m.severity === 'error').length };
+      const r = T.evaluate(pid, input, false);
+      const s = r.ok ? { wrong: 0, amount: r.amount } : { wrong: 1 + (r.res.rejected?.length ?? 0) + (r.res.messages ?? []).filter((m) => m.severity === 'error').length };
+      scores.set(id, s);
+      return s;
     };
     const better = (a, b) => a.wrong < b.wrong || (a.wrong === 0 && b.wrong === 0 && cents(a.amount) < cents(b.amount));
     // the sets of variables that nothing links to each other, among `list`
@@ -450,7 +489,7 @@ export function createAccess(pkg, L, opt) {
           const done = solved.get(known);
           if (done) {
             const input = { ...here.input };
-            part.forEach((v, i) => v.set(input, done[i]));
+            for (const v of part) v.set(input, done.get(v.id));
             const next = { input, s: score(input) };
             if (!next.s.wrong) { if (better(next.s, here.s)) here = next; continue; }
           }
@@ -465,12 +504,45 @@ export function createAccess(pkg, L, opt) {
             if (better(next.s, top.s)) top = next;
           }
           here = top;
-          if (part.length > 1 && !top.s.wrong) solved.set(known, part.map((v) => v.get(top.input)));
+          if (part.length > 1 && !top.s.wrong) solved.set(known, new Map(part.map((v) => [v.id, v.get(top.input)])));
         }
         again = sets.length > 1 && !!before.s.wrong && here !== before;
       }
       return here;
     };
+    // the input printed is the shortest that gives this price: a choice that the defaults make anyway is not written
+    const shortest = (found, amount) => {
+      const input = { ...found, ...(found.components ? { components: { ...found.components } } : {}) };
+      const drop = (from, k) => {
+        if (from[k] === undefined) return;
+        const { [k]: was, ...rest } = from, r = T.evaluate(pid, from === input.components ? { ...input, components: rest } : rest);
+        if (r.ok && cents(r.amount) === cents(amount)) delete from[k];
+      };
+      for (const k of Object.keys(input)) if (k !== 'components' && !(k in fixed) && !axes.has(k)) drop(input, k);
+      if (input.components) for (const k of Object.keys(input.components)) if (!(k in (fixed.components ?? {}))) drop(input.components, k);
+      if (input.components && !Object.keys(input.components).length) delete input.components;
+      return input;
+    };
+    // no article is cheaper than the cheapest of all: when that one takes the value asked for at the same price, there is nothing to search
+    let least = null;
+    if (Object.keys(fixed).length) try { least = T.smallest(pid, {}, stack); } catch (e) { if (e.code !== 'price-unavailable') throw e; } // too long without a choice: the choice asked for may be enough
+    if (least && !fixed.components) {
+      const input = { ...least.full, ...fixed }, s = score(input);
+      if (!s.wrong && cents(s.amount) === cents(least.amount)) { best = { amount: s.amount, input: shortest(input, s.amount), full: input }; smallestMemo.set(key, best); return best; }
+    }
+    // one value asked for: a value of the same kind and amount, already searched, has the same cheapest article (the reader confirms its price)
+    const [asked, other] = Object.keys(fixed), prop = !other && def.properties.find((x) => x.id === asked && x.type === 'choice');
+    if (prop) {
+      const values = L.choiceValues(pkg, prop), mine = values.find((v) => v.id === fixed[asked]);
+      if (mine && never(prop, mine)) { smallestMemo.set(key, null); return null; }
+      const amountOf = (v) => String(v.price?.amount ?? v.price ?? 0), kind = kindOf(prop);
+      const twin = mine && values.find((v) => kind.get(v.id) === kind.get(mine.id) && amountOf(v) === amountOf(mine));
+      if (twin && twin.id !== mine.id) {
+        const r = T.smallest(pid, { [asked]: twin.id }, stack);
+        const input = r && { ...r.full, ...fixed }, s = r && score(input);
+        if (r && !s.wrong && cents(s.amount) === cents(r.amount)) { best = { amount: s.amount, input: shortest(input, s.amount), full: input }; smallestMemo.set(key, best); return best; }
+      }
+    }
     let end = solve(variables, { input: { ...fixed }, s: score({ ...fixed }) });
     // a limit reached through a computed value (`bay_width >= 450`) is no threshold of the number itself: lower the number until the article is refused
     if (!end.s.wrong) for (const prop of def.properties) {
@@ -483,21 +555,19 @@ export function createAccess(pkg, L, opt) {
         if (s.wrong) refused = middle; else { made = middle; if (better(s, end.s)) end = { input, s }; }
       }
     }
-    if (!end.s.wrong) {
-      // the input kept is the shortest that gives this price: a choice that the defaults make anyway is not written
-      const input = end.input, full = { ...input };
-      const drop = (from, k) => {
-        if (from[k] === undefined) return;
-        const { [k]: was, ...rest } = from, r = T.evaluate(pid, k in (input.components ?? {}) ? { ...input, components: rest } : rest);
-        if (r.ok && cents(r.amount) === cents(end.s.amount)) delete from[k];
-      };
-      for (const k of Object.keys(input)) if (k !== 'components' && !(k in fixed) && !axes.has(k)) drop(input, k);
-      if (input.components) for (const k of Object.keys(input.components)) if (!(k in (fixed.components ?? {}))) drop(input.components, k);
-      if (input.components && !Object.keys(input.components).length) delete input.components;
-      best = { amount: end.s.amount, input, full };
-    }
+    if (!end.s.wrong) best = { amount: end.s.amount, input: shortest(end.input, end.s.amount), full: end.input };
     smallestMemo.set(key, best);
     return best;
+  };
+  /** True when no other choice or number moves the total of this article: its price is an amount, not a price "from". */
+  T.singlePrice = (pid, { amount, input }, fixed = {}) => {
+    const def = T.def(pid);
+    if (def.components?.length) return false;
+    return def.properties.every((prop) => {
+      if (fixed[prop.id] !== undefined) return true;
+      const values = prop.type === 'choice' ? T.valuesOf(prop).map((v) => v.id) : prop.type === 'boolean' ? [false, true] : prop.type === 'number' ? [prop.min, prop.max].filter((v) => typeof v === 'number') : [];
+      return values.every((v) => { const x = T.evaluate(pid, { ...input, [prop.id]: v }); return !x.ok || cents(x.amount) === cents(amount); });
+    });
   };
   /** Reference dimensions to evaluate a constant option: the cheapest cell of the table. */
   T.reference = (pid) => T.minimum(pid, {})?.input ?? {};

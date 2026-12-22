@@ -78,7 +78,8 @@ export function installFunctions(api) {
     const w = dim('width'), h = dim('height');
     const detail = p.detail === true ? ` (${w !== null && h !== null ? `${F.number(w, { decimals: 0 })} × ${F.mm(h)}` : Object.entries(ri).map(([k, x]) => `${k} ${x}`).join(', ')})` : '';
     const text = p.text === undefined || p.text === true ? S('from') : String(p.text);
-    const lead = text === '' ? '' : `${O.esc(text)} `;
+    // a reduction sold as an article: "from" has no meaning in front of a negative amount
+    const lead = text === '' || (cents(r.amount) < 0n && T.singlePrice(target.pid, r, input)) ? '' : `${O.esc(text)} `;
     return `<span class="${O.classes('oqf-from', api.classFor('from', p))}" data-oqf="from">${lead}<span class="oqf-price"${O.attrs({ 'data-product': target.pid, 'data-input': ri, 'data-amount': r.amount })}>${O.esc(api.amountText(p, r.amount))}</span>${O.esc(detail)}</span>`;
   } });
 
@@ -174,7 +175,11 @@ export function optionState(api, p, c, as = 'span', given = null) {
   const smallestWith = (v) => { try { return T.smallest(pid, { [c.prop.id]: v }); } catch { return null; } };
   const articleFrom = () => {
     const r = smallestWith(c.value.id);
-    return r && wrap('oqf-option__form', `<span class="oqf-from">${O.esc(S('article_from'))} <span class="oqf-price"${O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, r.input), 'data-amount': r.amount })}>${O.esc(api.amountText({ ...p, _sign: false }, r.amount))}</span></span>`);
+    if (!r) return r;
+    // a reduction sold as an article: its amount alone when nothing else moves it, never "from" in front of a negative amount
+    const negative = cents(r.amount) < 0n;
+    if (negative && !T.singlePrice(pid, r, { [c.prop.id]: c.value.id })) return null;
+    return wrap('oqf-option__form', `<span class="oqf-from">${negative ? '' : `${O.esc(S('article_from'))} `}<span class="oqf-price"${O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, r.input), 'data-amount': r.amount })}>${O.esc(api.amountText({ ...p, _sign: false }, r.amount))}</span></span>`);
   };
   // (the values are first compared at one configuration: the smallest prices are only computed for a choice that moves the price there)
   const changesBase = () => {

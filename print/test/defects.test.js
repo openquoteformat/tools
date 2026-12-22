@@ -274,3 +274,36 @@ describe('no sentence in the place of a price', { skip: !hasSpec && 'spec exampl
     assert.match(await render('car', '{% options product: "sedan", property: "paint" %}'), /article from/);
   });
 });
+
+describe('a reduction sold as an article, and long searches', { skip: !hasSpec && 'spec examples not found' }, () => {
+  const render = async (values, template) => {
+    const pkg = copyExample('bicycle'), tf = path.join(pkg, 'tariff.json'), t = JSON.parse(fs.readFileSync(tf, 'utf8'));
+    Object.assign(t.products.pannier.properties[0], { default: values[0].id, values });
+    delete t.products.city_bike.components[2]; t.products.city_bike.components.length = 2;
+    t.products.city_bike.lines = t.products.city_bike.lines.filter((l) => l.id !== 'rack'); delete t.products.city_bike.visual;
+    fs.writeFileSync(tf, JSON.stringify(t));
+    fs.writeFileSync(path.join(pkg, 'print/models/price-list/main.liquid'), `{% layout "layouts/flow" %}{% block body %}<div id="t">${template}</div>{% endblock %}`);
+    seal(pkg);
+    const b = await build({ package: pkg, model: 'price-list', out: mkdir(), language: 'en', rights: 'off' });
+    assert.deepEqual((await check({ package: pkg, html: b.file })).report.replay.mismatches, []);
+    return b.html.slice(b.html.indexOf('<div id="t">')).replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  };
+  const one = [{ id: 'none', label: { en: 'No backup' }, price: '0 - 23.94' }];
+  test('a negative amount is written alone, without "from"', async () => {
+    const h = await render(one, '{% from product: "pannier" %} {% options product: "pannier", property: "volume" %}');
+    assert.equal((h.match(/23\.94/g) ?? []).length, 2, h);
+    assert.doesNotMatch(h, /from/);
+  });
+  test('a positive amount keeps "from"', async () => {
+    assert.match(await render([{ ...one[0], price: '23.94' }], '{% from product: "pannier" %}'), /from 23\.94/);
+  });
+  test('the values that differ only by a column no formula reads are searched once, with the same prices', async () => {
+    const { createAccess } = await import('../src/access.js');
+    const L = await import('../../reader/src/index.js');
+    let n = 0;
+    const pkg = L.loadTariff(copyExample('showcase')), T = createAccess(pkg, { ...L, evaluate: (...a) => { n++; return L.evaluate(...a); } }, {});
+    const price = (id) => T.smallest('win_comfort', { interior: id })?.amount ?? null;
+    assert.deepEqual(['ral7016', 'ral9005', 'ral7035', 'ral1015', 'ral6005', 'other'].map(price), ['231.00', '246.00', '246.00', '246.00', '253.50', null]);
+    assert.ok(n < 60000, `${n} evaluations`);
+  });
+});

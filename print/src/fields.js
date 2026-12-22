@@ -3,6 +3,7 @@
 // types, values and calculations come from the rendered HTML.
 import fs from 'node:fs';
 import { loadPdf, PDFName, PDFString, PDFArray, PDFDict, rgb, StandardFonts, assertEncodable } from './pdfdoc.js';
+import { assertFieldSpec } from './fieldspec.js';
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** Field specifications written in the HTML by the tag. */
@@ -39,6 +40,7 @@ function multilineSize(font, text, width, height) {
  */
 export async function processFields(input, output, htmlFile, { calc = true, fontSize = 0, plain = false } = {}) {
   const specs = readFieldSpecs(fs.readFileSync(htmlFile, 'utf8'));
+  specs.forEach(assertFieldSpec); // before anything is written: a field written by hand brings no code into the PDF
   if (!specs.length) { fs.copyFileSync(input, output); return { removed: 0, fields: [], calculations: 0 }; }
   const doc = await loadPdf(fs.readFileSync(input)), form = doc.getForm(), font = await doc.embedFont(StandardFonts.Helvetica);
   // `plain`: no frame and no background, so that the rules printed by the document stay the only visible lines (the order forms of Part 4)

@@ -14,17 +14,18 @@
 //   oqf list <tariff> [--market <ISO 3166-1 alpha-2>] [--conditions f ...] [--date D] [--language tag] [--json]
 //                                            (the ranges and products as they appear in a market and under the restrictions of the conditions)
 //   oqf test <tariff> [cases.json ...]      (a package without case files runs conformance/*.json)
-//   oqf order <tariff> <order.json>         (checks an order against the tariff: specification, Part 2, section 4)
+//   oqf order <tariff> <order.json>         (checks an order against the tariff: specification, Part 2, section 4; prints its notes)
 //   oqf verdict <tariff> [cases.json ...] [--json]   (valid + cases pass: ends with one VERDICT line; exit 0 success, 1 failed)
 //   oqf bench <tariff> <prices.csv | cases.json> [...] [--tolerance n] [--json]
 //                                            (price bench: values in, expected supplier price out; ends with one BENCH line)
 //   oqf print build|pdf|check|preview|fields ...   (print chain: the optional package @openquoteformat/print, loaded only when asked)
 //   oqf factory plan|pdf|check|validate ...   (supplier order forms of Part 4: the optional package @openquoteformat/factory, loaded only when asked)
 
+import { parseJson } from '../src/definition.js';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { applyConditions, computeVerdict, validateAgreement, validateConditions, checkOrder, coverage, evaluate, evaluateBasket, extractCatalogue, listForMarket, loadTariff, tagProblem, countryProblem, parseBenchTable, runBench, runCases, validateTariff, LoadError, EvaluationError } from '../src/index.js';
+import { applyConditions, computeVerdict, validateAgreement, validateConditions, checkOrder, coverage, evaluate, evaluateBasket, extractCatalogue, listForMarket, loadTariff, tagProblem, countryProblem, parseBenchTable, runBench, runCases, validateTariff, LoadError, EvaluationError, tariffContentSha256 } from '../src/index.js';
 import { formatIssue } from '../src/validate.js';
 
 const USAGE = `usage:
@@ -45,9 +46,9 @@ const USAGE = `usage:
 
 function readJsonFile(path) {
   try {
-    return JSON.parse(readFileSync(path, 'utf8'));
+    return parseJson(readFileSync(path, 'utf8'), path);
   } catch (e) {
-    throw new Error(`${path}: ${e.message}`);
+    throw e instanceof LoadError ? e : new Error(`${path}: ${e.message}`);
   }
 }
 
@@ -301,10 +302,11 @@ function main(argv) {
         console.error('the tariff is invalid; order not checked');
         return 1;
       }
-      // hash of the tariff bytes: manifest.json for a package, the document itself otherwise (Part 2, section 2)
+      // the two hashes of Part 2, section 2: `sha256` of manifest.json (of the document for a single file), `contentSha256` of what computes
       const source = statSync(args[0]).isDirectory() ? join(args[0], 'manifest.json') : args[0];
       const sha256 = createHash('sha256').update(readFileSync(source)).digest('hex');
-      const res = checkOrder(t, readJsonFile(args[1]), { sha256 });
+      const res = checkOrder(t, readJsonFile(args[1]), { sha256, contentSha256: tariffContentSha256(args[0]) });
+      for (const n of res.notes) console.log(`  note: ${n.path}: ${n.message}`);
       for (const i of res.issues) console.log(`  ${i.path}: ${i.message}`);
       console.log(res.ok ? `order accepted by the check (${res.items.length} item(s))` : `ORDER REFUSED (${res.issues.length} issue(s))`);
       return res.ok ? 0 : 1;

@@ -20,7 +20,7 @@ import { fromIssues, runtimeProblem } from '../diagnostics.js';
 import { encodeState, decodeState } from '../state.js';
 import { agreementDocs, conditionRowsOf, conditionLayers, enabledLayers, plannedDate, todayIso } from '../agreements.js';
 import { supportsFolderPicker, readDirectory, changedPaths, manifestFor, rememberFolder, recallFolder, ensureAccess } from '../livefolder.js';
-import { loadFromUrl, UrlError } from '../url.js';
+import { loadFromUrl, UrlError, mediaAddress } from '../url.js';
 import { productPictogram } from '../pictogram.js';
 import { resolvePlugin3d } from './View3D.jsx';
 import { describe } from '../../../reader/src/browser.js';
@@ -335,7 +335,7 @@ export function OqfViewer(props = {}) {
     return (queue.current = queue.current.then(() => Promise.resolve(plugin3d.thumbnail(item, { width: size, height: size })).catch(() => null)));
   }, [plugin3d]);
 
-  const mediaSrc = useCallback((p) => (doc?.base ? new URL(p, doc.base).href : urlsRef.current?.get(p) ?? null), [doc]);
+  const mediaSrc = useCallback((p) => (doc?.base ? mediaAddress(p, doc.base) : urlsRef.current?.get(p) ?? null), [doc]);
   const cases = useMemo(() => (doc && valid ? runAllCases(tariff, doc.pkg.cases) : null), [doc, valid, tariff]);
 
   // ---- problems: files and JSON, structure and rules, manifest, and whatever went wrong while running ----

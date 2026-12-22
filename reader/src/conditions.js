@@ -1,8 +1,9 @@
 // Dealer conditions (section 13), applied line by line to a result.
 
-import { asTariff, roundingOf } from './definition.js';
+import { asTariff, roundingOf, isKnownVersion, VERSION_NAMES } from './definition.js';
 import { Decimal, HUNDRED } from './decimal.js';
 import { prepareAgreements } from './agreements.js';
+import { isCoefficient, isDiscount } from './restrictions.js';
 
 /** The layers of conditions, in their order of application (section 13.4). */
 export const LAYERS = ['supplier', 'program', 'dealer'];
@@ -36,6 +37,13 @@ export function applyConditions(tariffLike, result, conditions, options = {}) {
   for (const doc of docs) {
     const name = layered ? `the ${layerOf(doc)} conditions${doc.id !== undefined ? ` '${doc.id}'` : ''}: ` : '';
     if (!doc || typeof doc.codes !== 'object' || doc.codes === null) throw new Error(`${name}conditions need a 'codes' object`);
+    if (doc.oqf !== undefined && !isKnownVersion(doc.oqf)) throw new Error(`${name}'oqf' must be ${VERSION_NAMES}`);
+    // the bounds (section 13), for every code of the document, used by a line or not
+    for (const [code, r] of Object.entries(doc.codes)) {
+      for (const d of r?.discounts ?? []) if (Decimal.tryFrom(d) && !isDiscount(Decimal.tryFrom(d))) throw new Error(`${name}discount for '${code}' must be from 0 to 100, got ${JSON.stringify(d)}`);
+      const c = r?.coefficient === undefined ? null : Decimal.tryFrom(r.coefficient);
+      if (c && !isCoefficient(c)) throw new Error(`${name}coefficient for '${code}' must be greater than 0, got ${JSON.stringify(r.coefficient)}`);
+    }
     if (!LAYERS.includes(layerOf(doc))) throw new Error(`${name}'layer' is "supplier", "program" or "dealer"`);
     // the conditions are those of the supplier of the tariff (section 13), in every layer
     if (doc.supplier !== supplier) throw new Error(`${name}these conditions are from supplier '${doc.supplier}', the tariff is from '${supplier}'`);

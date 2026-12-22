@@ -67,12 +67,14 @@ test('package: an invalid tariff loads and lists its errors with their path', as
   assert.equal(s.valid, false);
   assert.ok(s.errors.length > 0 && s.errors.every((e) => typeof e.path === 'string' && e.message));
 });
-test('package: a manifest hash that differs is a warning, a file the manifest does not list too', async () => {
+test('package: a manifest hash that differs refuses it; before 0.3 a file the manifest does not list is only reported', async () => {
   const f = new Map(example('window'));
   f.set('manifest.json', enc({ oqf: '0.1', tariff: { id: 'demo_windows', version: '2026.1' }, files: [{ path: 'tariff.json', sha256: '0'.repeat(64) }] }));
   const p = await assemblePackage(f);
-  assert.ok(p.packageWarnings.some((w) => w.path === 'tariff.json' && /sha256/.test(w.message)));
-  assert.ok(p.packageWarnings.some((w) => /not listed/.test(w.message)));
+  assert.equal(p.tariff, null);
+  assert.ok(p.loadErrors.some((w) => w.path === 'tariff.json' && /sha256/.test(w.message)));
+  f.set('manifest.json', enc({ oqf: '0.1', tariff: { id: 'demo_windows', version: '2026.1' }, files: [] }));
+  assert.ok((await assemblePackage(f)).packageWarnings.some((w) => /not listed/.test(w.message)));
 });
 test('package: a lone JSON file with another name is the tariff; media get object URLs', async () => {
   const fake = { name: 'prices-2026.json', arrayBuffer: async () => enc({ a: 1 }).buffer };
@@ -99,6 +101,7 @@ test('model: a choice value carries the image of its media (an array, section 2.
   trim.values[2].media = [{ path: 'media/doc.pdf', role: 'document' }, { path: 'media/trim-premium.svg', role: 'icon' }];
   delete trim.values[0].media; // essential: no picture
   files.set('tariff.json', enc(doc));
+  files.delete('manifest.json'); // the files are changed: no longer the published package
   files.set('media/trim-premium.svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'));
   const p = await assemblePackage(files);
   const v = evaluateView(p.tariff, freshInput('sedan', { trim: 'premium' }, summarize(p.tariff)));

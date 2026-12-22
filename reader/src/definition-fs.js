@@ -3,23 +3,27 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
+import { basename, dirname, join, normalize, posix, resolve, sep } from 'node:path';
 import { LoadError, Tariff, mergeIncludes, parseJson, loadTariffObject, readTranslations } from './definition.js';
+import { LIMITS } from './limits.js';
+import { folderDepthProblem, isSystemFile, manifestProblems, moduleProblems, pathProblem, sizeProblem } from './package-rules.js';
 
 /** A relative path that stays inside `base`. */
 function safeJoin(base, rel) {
-  if (typeof rel !== 'string' || rel === '' || isAbsolute(rel) || rel.includes('\\')) throw new LoadError(`invalid path '${rel}'`);
+  const problem = pathProblem(rel);
+  if (problem) throw new LoadError(problem);
   const full = resolve(base, rel);
   const root = resolve(base);
   if (full !== root && !full.startsWith(root + sep)) throw new LoadError(`path '${rel}' leaves the package`);
-  if (normalize(rel).split(sep).includes('..')) throw new LoadError(`path '${rel}' leaves the package`);
   return full;
 }
 
 function readText(file, label) {
   try {
+    if (statSync(file).size > LIMITS.bytes) throw new LoadError(`${label}: over the limit of ${LIMITS.bytes} bytes`); // before it is read
     return readFileSync(file, 'utf8');
   } catch (e) {
+    if (e instanceof LoadError) throw e;
     throw new LoadError(`${label}: cannot read file (${e.code ?? e.message})`);
   }
 }
@@ -31,16 +35,42 @@ const translationReader = (dir) => (rel) => {
   return parseJson(readText(full, rel), rel);
 };
 
+/**
+ * Every file of a package folder, as paths with `/`. A symbolic link is refused: it can point outside the package. The limits of
+ * section 8 are checked while the folder is walked, before anything is read.
+ */
+function packageFiles(dir) {
+  const out = [];
+  let bytes = 0;
+  const refuse = (path, message) => {
+    throw new LoadError(`${path}: ${message}`, [{ path, message }]);
+  };
+  const walk = (d, rel = '') => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isSymbolicLink()) refuse(r, 'a symbolic link is not allowed in a package');
+      const deep = folderDepthProblem(e.isDirectory() ? `${r}/` : r);
+      if (deep) throw new LoadError(deep);
+      if (e.isDirectory()) walk(join(d, e.name), r);
+      else {
+        out.push(r);
+        bytes += statSync(join(d, e.name)).size;
+        const over = sizeProblem(out.length, bytes);
+        if (over) throw new LoadError(over);
+      }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
 function loadPackage(dir, catalogues) {
   const warnings = [];
+  const files = packageFiles(dir); // before anything is read
   const manifestPath = join(dir, 'manifest.json');
   if (!existsSync(manifestPath)) throw new LoadError(`${dir}: not a package (manifest.json is missing)`);
   const manifest = parseJson(readText(manifestPath, 'manifest.json'), 'manifest.json');
-  const bad = [];
-  if (typeof manifest.oqf !== 'string') bad.push({ path: 'manifest.json.oqf', message: 'missing specification version' });
-  if (typeof manifest.tariff?.id !== 'string') bad.push({ path: 'manifest.json.tariff.id', message: 'missing tariff id' });
-  if (typeof manifest.tariff?.version !== 'string') bad.push({ path: 'manifest.json.tariff.version', message: 'missing tariff version' });
-  if (!Array.isArray(manifest.files)) bad.push({ path: 'manifest.json.files', message: 'files must be an array of { path, sha256 }' });
+  const bad = manifestProblems(manifest);
   if (bad.length) throw new LoadError('manifest.json is invalid', bad);
   // Integrity: every listed file must exist and match its hash.
   const mismatches = [];
@@ -60,45 +90,64 @@ function loadPackage(dir, catalogues) {
     if (actual !== f.sha256.toLowerCase()) mismatches.push({ path: f.path, message: `sha256 mismatch (manifest ${f.sha256}, file ${actual})` });
   });
   if (mismatches.length) throw new LoadError(`package integrity check failed (${mismatches.length} problem(s))`, mismatches);
-  // Files present but not listed: not fatal, reported.
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(join(d, e.name), r);
-      else if (r !== 'manifest.json' && !listed.has(normalize(r))) warnings.push({ path: r, message: 'file is not listed in manifest.json' });
-    }
-  };
-  walk(dir);
-  // modules and the print/ folder (0.2 §1.1): `modules` lists each module once; `print/` is there if and only if `print` is declared; a file of print/ must be listed in `files`.
-  // A 0.1 package is read as before.
-  if (/^0\.2(\.|$)/.test(manifest.oqf)) {
-    const problems = [], modules = manifest.modules, hasPrint = existsSync(join(dir, 'print'));
-    if (modules !== undefined && (!Array.isArray(modules) || modules.some((m) => typeof m !== 'string'))) problems.push({ path: 'manifest.json.modules', message: 'modules must be an array of module names' });
-    else if (Array.isArray(modules)) for (const m of new Set(modules)) if (modules.indexOf(m) !== modules.lastIndexOf(m)) problems.push({ path: 'manifest.json.modules', message: `the module "${m}" is listed more than once` });
-    const declared = Array.isArray(modules) && modules.includes('print');
-    if (hasPrint && !declared) problems.push({ path: 'manifest.json.modules', message: 'the package has a folder print/ and does not list "print" in modules' });
-    if (declared && !existsSync(join(dir, 'print', 'manifest.json'))) problems.push({ path: 'print/manifest.json', message: 'the package lists "print" in modules and has no print/manifest.json' });
-    for (const w of warnings) if (/^print[\\/]/.test(w.path)) problems.push({ path: w.path, message: 'a file of print/ must be listed in manifest.json files' });
-    if (problems.length) throw new LoadError('manifest.json is invalid', problems);
+  // Files present but not listed: refused in 0.3, reported in 0.1 and 0.2; in every version they are never read.
+  const unlisted = files.filter((r) => r !== 'manifest.json' && !listed.has(normalize(r)) && !isSystemFile(r));
+  if (manifest.oqf === '0.3' && unlisted.length) {
+    throw new LoadError(`package integrity check failed: ${unlisted.join(', ')} not listed in manifest.json`, unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json' })));
   }
+  warnings.push(...unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json' })));
+  const modules = moduleProblems(manifest, { hasFolder: (name) => existsSync(join(dir, name)), hasFile: (path) => existsSync(join(dir, path)), unlisted });
+  if (modules.length) throw new LoadError('manifest.json is invalid', modules);
+  /** Path of a file of the package that may be read: inside the package, and listed with its hash. */
+  const readable = (rel) => {
+    const full = safeJoin(dir, rel);
+    if (!listed.has(normalize(rel))) throw new LoadError(`${rel}: the file is not listed in manifest.json, it is not read`);
+    return full;
+  };
   const rootPath = join(dir, 'tariff.json');
   if (!existsSync(rootPath)) throw new LoadError(`${dir}: tariff.json is missing`);
-  const root = parseJson(readText(rootPath, 'tariff.json'), 'tariff.json');
-  const document = mergeIncludes(root, (rel) => parseJson(readText(safeJoin(dir, rel), rel), rel));
+  const root = parseJson(readText(readable('tariff.json'), 'tariff.json'), 'tariff.json');
+  const document = mergeIncludes(root, (rel) => parseJson(readText(readable(rel), rel), rel));
   if (document.tariff && (document.tariff.id !== manifest.tariff.id || document.tariff.version !== manifest.tariff.version)) {
     throw new LoadError('manifest.json does not describe tariff.json', [
       { path: 'manifest.json.tariff', message: `manifest names '${manifest.tariff.id}' version '${manifest.tariff.version}', tariff.json is '${document.tariff.id}' version '${document.tariff.version}'` },
     ]);
   }
   // the translation catalogues: exactly those that tariff.translations declares; any other file under translations/ is not read
-  const translationFiles = readTranslations(document, translationReader(dir));
+  const readTranslation = translationReader(dir);
+  const translationFiles = readTranslations(document, (rel) => {
+    if (existsSync(safeJoin(dir, rel))) readable(rel);
+    return readTranslation(rel);
+  });
   const declared = new Set(translationFiles.filter((f) => typeof f.path === 'string').map((f) => normalize(f.path)));
   for (const w of warnings) if (/^translations[\\/]/.test(w.path) && !declared.has(normalize(w.path))) w.message = 'file is not declared in tariff.translations: it is not read (and it is not listed in manifest.json)';
   const confDir = join(dir, 'conformance');
   const conformanceFiles = existsSync(confDir)
-    ? readdirSync(confDir).filter((f) => f.endsWith('.json')).sort().map((f) => join(confDir, f))
+    ? readdirSync(confDir).filter((f) => f.endsWith('.json') && listed.has(normalize(`conformance/${f}`))).sort().map((f) => join(confDir, f))
     : [];
   return new Tariff(document, { manifest, dir, conformanceFiles, warnings, translationFiles }).withCatalogues(catalogues);
+}
+
+/**
+ * The hash of what computes (Part 2, section 2: `tariff.contentSha256`). One line `<sha256>  <path>\n` for the tariff document and
+ * each file of its `include`, sorted by the UTF-8 bytes of the path, and the SHA-256 of these lines. The paths are relative to the
+ * folder of the document: in a package the document is `tariff.json`. A single document without `include`: its own hash.
+ * @param {string} source a package directory or a tariff file
+ * @returns {string} lower-case hexadecimal
+ * @throws {LoadError} as `loadTariff`
+ */
+export function tariffContentSha256(source) {
+  loadTariff(source); // integrity and paths first
+  const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  const single = !statSync(source).isDirectory();
+  const base = single ? dirname(source) : source;
+  const name = single ? basename(source) : 'tariff.json';
+  const root = parseJson(readText(join(base, name), name), name);
+  const include = root.include ?? [];
+  if (single && include.length === 0) return hash(readFileSync(source));
+  const paths = [name, ...include.map((p) => posix.normalize(p))];
+  paths.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  return hash(paths.map((p) => `${hash(readFileSync(join(base, p)))}  ${p}\n`).join(''));
 }
 
 /**

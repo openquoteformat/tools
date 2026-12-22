@@ -4,7 +4,8 @@
 
 import { fromJson } from './ast-json.js';
 import { ExprError } from './lexer.js';
-import { parseExpression } from './parser.js';
+import { checkHeight, parseExpression } from './parser.js';
+import { isTooDeep, LIMITS } from './limits.js';
 
 const textCache = new Map();
 const jsonCache = new WeakMap();
@@ -53,7 +54,9 @@ function toExprUncached(member) {
   if (member !== null && typeof member === 'object') {
     let ast = jsonCache.get(member);
     if (!ast) {
+      if (isTooDeep(member)) throw new ExprError(`over the limit of ${LIMITS.depth} levels of nested JSON values in an expression`);
       ast = fromJson(member);
+      checkHeight(ast);
       jsonCache.set(member, ast);
     }
     return ast;

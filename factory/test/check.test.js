@@ -76,9 +76,9 @@ test('a plan that differs by one byte from the replay fails the check under rule
   assert.equal(r.ok, false);
   assert.ok(rules(r).has('F9'));
   assert.match(r.plan.differences[0].path, /mark/);
-  // the same plan in another byte form (spaces) is not the canonical form
+  // the same plan in another byte form is the same plan: the check does not compare the hash of the file (section 6.6)
   const spaced = await checkFactory({ order: sampleOrder(), pkg, request: REQ, plan: JSON.stringify(plan, null, 1) });
-  assert.ok(rules(spaced).has('F9'));
+  assert.equal(spaced.ok, true, JSON.stringify(spaced.violations));
 });
 
 test('replay of the origins: a cell whose value does not come from its origin, a quantity that does not add up', async () => {
@@ -111,7 +111,7 @@ test('replay of a merged slot: the cells of each unit are recomputed and the mer
   assert.ok(r2.origins.mismatches.some((m) => m.slot === 'mark'));
 });
 
-test('a calculation replayed on its own inputs must give its value', async () => {
+test('a calculation replayed in the scope of its unit must give its value', async () => {
   const { makePlan } = await createPlanner();
   const p = pkgWith((f) => { f.forms['window-reno'].mapping.slots.width_fab = { scope: 'entry', type: 'number', from: { expr: 'width - 10' }, unused: true }; });
   const order = sampleOrder();
@@ -121,7 +121,7 @@ test('a calculation replayed on its own inputs must give its value', async () =>
   assert.equal(cell.origin.kind, 'calc');
   cell.value = '1191';
   const r = await checkFactory({ order, pkg: p, request: REQ, plan: bad, validate: false });
-  assert.ok(r.origins.mismatches.some((m) => /replayed on its inputs/.test(m.reason ?? '')));
+  assert.ok(r.origins.mismatches.some((m) => /scope of the unit/.test(m.reason ?? '')));
 });
 
 // ---- F1 to F4: the package on disk ----------------------------------------------------------------------------------------------

@@ -5,7 +5,8 @@
 // `prepareRestrictions` reads the documents once and answers three questions for the evaluation: is this product restricted, is this
 // property restricted, is this value restricted? `validateConditions` checks a conditions document (rule 13 of section 15).
 
-import { asTariff, choiceValues, effectiveDefinition, labelText, defaultLanguage } from './definition.js';
+import { asTariff, choiceValues, effectiveDefinition, labelText, defaultLanguage, isKnownVersion, VERSION_NAMES } from './definition.js';
+import { Decimal, HUNDRED } from './decimal.js';
 import { countryProblem } from './i18n.js';
 import { calendarDate } from './validate.js';
 
@@ -17,6 +18,9 @@ const RANK = { hide: 3, block: 2, warn: 1 };
 const BY = ['supplier', 'program', 'dealer'];
 const TARGET = ['range', 'product', 'property', 'value'];
 const CODE_MEMBERS = ['discounts', 'coefficient'];
+/** The bounds of section 13: a discount from 0 to 100, both included; a coefficient strictly positive. */
+export const isDiscount = (d) => d.sign >= 0 && !d.gt(HUNDRED);
+export const isCoefficient = (c) => c.sign > 0;
 
 /** A member of a target as a list of texts (a text alone is a list of one), or null when absent. */
 const listOf = (x) => (x === undefined ? null : Array.isArray(x) ? x : [x]);
@@ -55,6 +59,7 @@ export function validateConditions(conditions, tariffLike) {
   const number = (v, path) => {
     const ok = (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v));
     if (!ok) err(path, 'must be a number (a decimal string such as "2.5" or a JSON number)');
+    return ok ? Decimal.tryFrom(v) : null;
   };
   const label = (l, path) => {
     if (typeof l === 'string') return;
@@ -65,7 +70,7 @@ export function validateConditions(conditions, tariffLike) {
   // a layer (section 13.4): who holds these conditions; several documents are applied in cascade, supplier then program then dealer
   if (conditions.id !== undefined && (typeof conditions.id !== 'string' || !KEY.test(conditions.id))) err('id', 'must be a key, such as "dealer-2027"');
   if (conditions.layer !== undefined && !BY.includes(conditions.layer)) err('layer', "'layer' is \"supplier\", \"program\" or \"dealer\" (default \"supplier\")");
-  if (conditions.oqf !== '0.1') err('oqf', "must be '0.1'");
+  if (!isKnownVersion(conditions.oqf)) err('oqf', `must be ${VERSION_NAMES}`);
   if (typeof conditions.supplier !== 'string' || !KEY.test(conditions.supplier)) err('supplier', 'must be the key of a supplier');
   else if (tariff && conditions.supplier !== tariff.document.supplier?.id) err('supplier', `these conditions are from supplier '${conditions.supplier}', the tariff is from '${tariff.document.supplier?.id}'`);
   date(conditions.validFrom, 'validFrom');
@@ -79,9 +84,15 @@ export function validateConditions(conditions, tariffLike) {
       if (!isObj(r)) { err(p, 'must be an object { discounts, coefficient }'); continue; }
       only(r, CODE_MEMBERS, p);
       if (!Array.isArray(r.discounts)) err(`${p}.discounts`, 'must be an array of percentages');
-      else r.discounts.forEach((d, i) => number(d, `${p}.discounts[${i}]`));
+      else r.discounts.forEach((d, i) => {
+        const x = number(d, `${p}.discounts[${i}]`);
+        if (x && !isDiscount(x)) err(`${p}.discounts[${i}]`, 'a discount is a percentage from 0 to 100');
+      });
       // `coefficient` MAY be absent (section 13.4): the line keeps the coefficient of an earlier layer, 1 when no layer gives one
-      if (r.coefficient !== undefined) number(r.coefficient, `${p}.coefficient`);
+      if (r.coefficient !== undefined) {
+        const x = number(r.coefficient, `${p}.coefficient`);
+        if (x && !isCoefficient(x)) err(`${p}.coefficient`, 'a coefficient is greater than 0');
+      }
     }
   }
   if (conditions.restrictions !== undefined) {

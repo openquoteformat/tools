@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { sha256HexSync } from '@openquoteformat/reader/browser';
+import { isSystemFile } from '../src/package.js';
 
 const walk = (root, dir = root) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(root, path.join(dir, e.name)) : [path.relative(root, path.join(dir, e.name)).split(path.sep).join('/')]));
 
@@ -12,7 +13,7 @@ export function rewriteManifest(dir) {
   const file = path.join(dir, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
   const listed = new Set((manifest.files ?? []).map((f) => f.path).filter((p) => !p.startsWith("factory/"))); // the files of factory/ are listed again from the disk
-  for (const f of walk(dir)) if (f.startsWith('factory/')) listed.add(f);
+  for (const f of walk(dir)) if (f.startsWith('factory/') && !isSystemFile(f)) listed.add(f);
   manifest.modules = [...new Set([...(manifest.modules ?? []), 'factory'])].sort((a, b) => (a === 'print' ? -1 : b === 'print' ? 1 : 0));
   manifest.files = [...listed].sort().map((p) => ({ path: p, sha256: sha256HexSync(new Uint8Array(fs.readFileSync(path.join(dir, p)))) }));
   fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n');

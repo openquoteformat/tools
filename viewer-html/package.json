@@ -1,8 +1,8 @@
 {
   "name": "@openquoteformat/viewer-html",
-  "version": "0.1.0",
+  "version": "0.3.0-draft",
   "private": true,
-  "description": "Standalone single-file HTML viewer for OpenQuote Format 0.1 tariffs",
+  "description": "Standalone single-file HTML viewer for OpenQuote Format 0.3 tariffs",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",

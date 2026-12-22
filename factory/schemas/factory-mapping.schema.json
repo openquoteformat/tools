@@ -150,6 +150,20 @@
           }
         },
         {
+          "description": "A slot of type check has a check source and no other.",
+          "if": {
+            "properties": { "type": { "const": "check" } },
+            "type": "object",
+            "required": ["type"]
+          },
+          "then": {
+            "properties": {
+              "from": { "type": "object", "required": ["check"], "properties": { "check": {} } }
+            },
+            "type": "object"
+          }
+        },
+        {
           "description": "A check source gives a boolean: the slot is of type check.",
           "if": {
             "properties": {
@@ -237,8 +251,11 @@
           "type": "object",
           "properties": {
             "order": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9]*(\\.[A-Za-z][A-Za-z0-9]*)*$"
+              "description": "Part 4 section 4.2: a closed list, so that no amount of the order reaches a form (rule F10).",
+              "anyOf": [
+                { "enum": ["order.id", "order.date", "order.reference", "order.requestedDelivery", "order.comment", "order.market", "supplier.id", "tariff.id", "tariff.version", "dealer.id", "dealer.name", "dealer.account", "dealer.contact.name", "dealer.contact.email", "dealer.contact.phone", "delivery.name", "delivery.address.lines", "delivery.address.postalCode", "delivery.address.city", "delivery.address.country", "delivery.contact.name", "delivery.contact.email", "delivery.contact.phone", "delivery.instructions"] },
+                { "type": "string", "pattern": "^(order|dealer|delivery)\\.x-[A-Za-z0-9_-]+$" }
+              ]
             }
           },
           "required": [

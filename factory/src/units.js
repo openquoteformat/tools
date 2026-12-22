@@ -31,6 +31,36 @@ export function productRanges(tariff) {
   return out;
 }
 
+/** product id -> the first range, in the order of the document, whose own `products` lists it (`item.range`, Part 4 section 3.3). */
+function firstRanges(doc) {
+  const out = new Map();
+  const visit = (node) => {
+    for (const p of Array.isArray(node.products) ? node.products : []) if (typeof node.id === 'string' && !out.has(p)) out.set(p, node.id);
+    for (const child of Array.isArray(node.ranges) ? node.ranges : []) visit(child);
+  };
+  for (const top of Array.isArray(doc.ranges) ? doc.ranges : []) visit(top);
+  return out;
+}
+
+const PRICED_ROOT = ['basket', 'purchaseTotal', 'agreements'];
+const PRICED_RESULT = ['lines', 'unitTotal', 'total', 'eco', 'steps'];
+const drop = (obj, names) => Object.fromEntries(Object.entries(obj).filter(([k]) => !names.includes(k)));
+
+/** A result without its amounts, its instances included. */
+function resultWithoutAmounts(res) {
+  if (res === null || typeof res !== 'object') return res;
+  const out = drop(res, PRICED_RESULT);
+  if (Array.isArray(out.components)) out.components = out.components.map((c) => (Array.isArray(c?.instances) ? { ...c, instances: c.instances.map(resultWithoutAmounts) } : c));
+  return out;
+}
+
+/** The order that a script or a template is given (Part 4 section 7.2): a copy without any amount. */
+export function orderWithoutAmounts(order) {
+  const out = drop(order, PRICED_ROOT);
+  if (Array.isArray(out.items)) out.items = out.items.map((i) => (i?.result === undefined ? i : { ...i, result: resultWithoutAmounts(i.result) }));
+  return structuredClone(out);
+}
+
 /**
  * The units of an order, in the order of their `line`, an item before its instances, the instances in the order of the components and of their rank.
  * @param {any} order the order document
@@ -40,6 +70,7 @@ export function productRanges(tariff) {
  */
 export function buildUnits(order, tariff) {
   const rangesOf = productRanges(tariff);
+  const rangeOf = firstRanges(tariff.document ?? tariff);
   const out = [];
   const items = [...(order.items ?? [])].sort((a, b) => a.line - b.line);
   const addUnit = (res, path, parent, component, item) => {
@@ -55,7 +86,7 @@ export function buildUnits(order, tariff) {
       level: parent === null ? 'item' : 'instance',
       product: res.product,
       ranges,
-      range: ranges[0] ?? null,
+      range: rangeOf.get(res.product) ?? null,
       line: item.line,
       mark: item.mark ?? null, // an instance has no mark of its own: the mark of the ordered item
       quantity: Number(res.quantity ?? item.input?.quantity ?? 1),

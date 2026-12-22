@@ -16,9 +16,9 @@ Reference implementation of the OpenQuote Format (OQF) 0.1: a reader/validator/e
 ## Commands
 
 ```bash
-(cd reader && node --test)     # 551 tests expected to pass
-(cd viewer && node --test)     # 23 tests expected to pass
-(cd viewer-html && node --test) # 80 tests expected to pass: the single-file viewer (needs esbuild and react only to build, not to test)
+(cd reader && node --test)     # 661 tests expected to pass
+(cd viewer && node --test)     # 24 tests expected to pass
+(cd viewer-html && node --test) # 102 tests expected to pass: the single-file viewer (needs esbuild and react only to build, not to test)
 ```
 
 Both need the sibling repository `../spec` (conformance suite, examples, vocabulary). The reader test `semantic-onrequest.test.js` also uses `../agent-kit` when present (it is skipped otherwise).

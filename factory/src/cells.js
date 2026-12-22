@@ -2,6 +2,7 @@
 
 import { Decimal, evaluateExpression, expressionReferences, effectiveDefinition, choiceValues, labelText } from '@openquoteformat/reader/browser';
 import { FactoryError } from './errors.js';
+import { sourceProblem } from './names.js';
 import { findRow } from './tables.js';
 import { scalarText, unitScope, readScopePath } from './units.js';
 
@@ -92,12 +93,19 @@ function tableCell(src, slot, unit, ctx) {
       return { ...empty('table-miss', origin), error: 'table-miss' };
     case 'raw': {
       const ids = values.map(valueText);
-      if (ids.every((x) => x === null)) return empty('no-value');
-      return filled(ids.map((x) => x ?? '').join('/'), { kind: 'choice', unit: unit.path, property: names[0], valueId: ids[0] ?? '' });
+      // the origin names the first key: without its id there is no value to write
+      if (ids[0] === null) return empty('no-value');
+      return filled(ids.map((x) => x ?? '').join('/'), { kind: 'choice', unit: unit.path, property: names[0], valueId: ids[0] });
     }
     default:
       return todo('table-miss', hint, origin);
   }
+}
+
+/** A package built by hand has not been through the schema: the planner refuses a source that the slot may not have. */
+function checkSource(slot) {
+  const problem = sourceProblem(slot);
+  if (problem) throw new FactoryError('package', problem.message, { rule: problem.rule });
 }
 
 /**
@@ -106,6 +114,7 @@ function tableCell(src, slot, unit, ctx) {
  * @param {any} ctx
  */
 export function orderCell(slot, ctx) {
+  checkSource(slot);
   const src = slot.from;
   if (slot.when !== undefined) {
     const w = evalIn(slot.when, {});
@@ -128,6 +137,7 @@ export function orderCell(slot, ctx) {
  * @param {any} ctx
  */
 export function entryCell(slot, unit, ctx) {
+  checkSource(slot);
   const src = slot.from;
   const scope = unitScope(unit, ctx.units, ctx.scopes);
   if (slot.when !== undefined) {

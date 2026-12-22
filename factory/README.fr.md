@@ -28,6 +28,8 @@ oqf factory validate <paquet>                                                   
 - `check` rejoue le plan et affiche le rapport de la Partie 4 §11.2 (JSON), la règle de chaque échec, puis `check: OK` ou `check: FAILED`. Avec `--pdf` il lit les pages et les champs du PDF (le HTML écrit à côté, de même nom, est lu aussi) ; avec `--plan` il contrôle un plan conservé.
 - `validate` contrôle le paquet seul contre les règles du §12 et affiche une ligne par violation, commençant par le numéro de sa règle ; il liste aussi les avertissements et les valeurs d'une table sans ligne (`uncovered`).
 
+Rien ne quitte la machine pendant la fabrication d'un bon : une demande que la page d'un document fait hors de son dossier est bloquée, `pdf` la montre comme une erreur et `check`, qui charge le HTML de chaque document dans Chrome, échoue sur la règle F2 (sans Chrome, un document qui contient un script échoue). Sans le HTML de chaque document rien n'est rendu : le rapport dit `resources.rendered: false` et la ligne de verdict le dit. Gotenberg ne peut pas couper le réseau et refuse un document qui contient un script. Un paquet qui contient un lien symbolique est refusé avant toute lecture de fichier.
+
 ## Le contrôle
 
 `checkFactory({ order, pkg, request, plan?, pdf?, html?, limits?, validate?, planner? })` exécute les neuf étapes du §11.1 et rend le rapport :
@@ -35,7 +37,7 @@ oqf factory validate <paquet>                                                   
 | Étape | Quoi | Membre du rapport |
 |---|---|---|
 | 1 | la commande correspond au tarif du paquet (F11) et à la Partie 2 §4 | `errors` |
-| 2 | le plan est recalculé depuis `(commande, paquet, demande)` et doit être identique à l'octet (F9) ; chaque script est exécuté deux fois | `plan` |
+| 2 | le plan est recalculé depuis `(commande, paquet, demande)` et sa forme comparable (§6.6) doit égaler celle du plan contrôlé (F9) ; chaque script est exécuté deux fois | `plan` |
 | 3 | chaque cellule est reconstruite depuis son origine ; une case fusionnée est reconstruite en recalculant la cellule de chaque unité de l'entrée puis en appliquant la règle de fusion de la zone | `origins` |
 | 4 | chaque unité est servie ou listée dans `unserved` ; les quantités d'un bon s'additionnent | `coverage` |
 | 5 | signaux : `todo`, `unserved`, `expr-null` (ils ne font jamais échouer le contrôle) | `signals` |

@@ -1,6 +1,7 @@
 // Supplier agreements in the viewer (Part 1 section 13.1): finding them in a package, typing a code, the planned order date and the
 // warning when a promotion ends before it. Pure: no DOM, no clock (the caller gives "today"). Everything that prices goes through the reader.
 
+import { parseJson } from '../../reader/src/definition.js';
 import { applyConditions, matchCodes, normalizeCode, validateAgreement, validateConditions } from '../../reader/src/browser.js';
 
 const dec = new TextDecoder('utf-8');
@@ -20,7 +21,7 @@ export function agreementDocs(files) {
   for (const [path, bytes] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
     if (!path.endsWith('.json') || path === 'tariff.json' || path === 'manifest.json') continue;
     let doc;
-    try { doc = JSON.parse(dec.decode(bytes)); } catch { continue; }
+    try { doc = parseJson(dec.decode(bytes), 'document'); } catch { continue; }
     if (isObj(doc) && isObj(doc.agreement) && Array.isArray(doc.advantages)) out.push({ file: path, doc });
   }
   return out;
@@ -29,7 +30,7 @@ export function agreementDocs(files) {
 /** A file the visitor loads: the entry to add to the list, or the reason it cannot be used. */
 export function readAgreement(file, text, tariff) {
   let doc;
-  try { doc = JSON.parse(text); } catch (e) { return { error: `not JSON (${e.message})` }; }
+  try { doc = parseJson(text, 'file'); } catch (e) { return { error: e.message.replace(/^file: invalid JSON/, 'not JSON').replace(/^file: /, '') }; }
   const v = validateAgreement(doc, tariff);
   if (!v.valid) return { error: `${v.errors[0].path}: ${v.errors[0].message}` };
   return { entry: { file, doc, on: true } };
@@ -50,7 +51,7 @@ export function rowsFromConditions(doc) {
 export function conditionRowsOf(files) {
   const b = files.get('conditions.json');
   if (!b) return null;
-  try { return rowsFromConditions(JSON.parse(dec.decode(b))); } catch { return null; }
+  try { return rowsFromConditions(parseJson(dec.decode(b), 'conditions')); } catch { return null; }
 }
 
 // ---- dates ----
@@ -184,7 +185,7 @@ export function conditionLayers(files) {
   for (const [path, bytes] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
     if (!path.startsWith('conditions/') || !path.endsWith('.json')) continue;
     let doc;
-    try { doc = JSON.parse(dec.decode(bytes)); } catch { continue; }
+    try { doc = parseJson(dec.decode(bytes), 'document'); } catch { continue; }
     if (isConditions(doc)) out.push({ file: path, doc });
   }
   return out;
@@ -193,7 +194,7 @@ export function conditionLayers(files) {
 /** A conditions file the visitor loads: the entry to add to the layers, or the reason it cannot be used (rule 13, against the tariff). */
 export function readConditions(file, text, tariff) {
   let doc;
-  try { doc = JSON.parse(text); } catch (e) { return { error: `not JSON (${e.message})` }; }
+  try { doc = parseJson(text, 'file'); } catch (e) { return { error: e.message.replace(/^file: invalid JSON/, 'not JSON').replace(/^file: /, '') }; }
   if (!isConditions(doc)) return { error: 'not a conditions document (it needs "supplier" and "codes")' };
   const v = validateConditions(doc, tariff);
   if (!v.valid) return { error: `${v.errors[0].path ? `${v.errors[0].path}: ` : ''}${v.errors[0].message}` };

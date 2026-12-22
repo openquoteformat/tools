@@ -75,6 +75,10 @@ Un document qui utilise toutes les capacités est imprimé par chaque moteur, et
 
 Les deux lacunes de Paged.js sont gardées en tests `todo` : ils s'exécutent et signalent quand Paged.js les corrige. Sur la liste de prix de l'exemple `showcase` (546 montants), les trois moteurs ont retrouvé chaque montant dans le texte du PDF ; Paged.js a découpé le même document en 8 pages au lieu de 7 (sa propre pagination). **Paged.js n'a d'intérêt que pour une table des matières en une passe ; Chrome reste le moteur par défaut.**
 
+## Réseau et fichiers : un paquet n'est pas sûr
+
+Une page peut contenir un script (partie 3 §2.3). Pendant le rendu d'un document, Chrome est coupé du réseau (aucun nom résolu, proxy mort, boucle locale comprise, pas d'UDP WebRTC) et chaque demande est interceptée : seuls passent `data:`, `blob:`, `about:` et les fichiers du dossier du document. Une demande bloquée est une erreur : `pdf` la liste (`P2  blocked request`, code de sortie 2), `check` et `validate` échouent avec la règle P2, `renderPdf` / `renderSeries` la rendent dans `blocked` ; `blockedRequests(html)` donne la liste sans imprimer. `check` a donc besoin de Chrome pour un document qui contient un script. Gotenberg ne peut pas être coupé d'ici : il est refusé à un document qui contient un script, un attribut `on…`, un cadre, une redirection ou une adresse hors du dossier, et ce qu'il reçoit porte une Content-Security-Policy. Pendant la fabrication du HTML, rien n'est lu hors du dossier du paquet (gabarits, réglages, feuilles de style, polices, index des médias, données, liens symboliques) : règle P2. Dans le PDF, les seuls scripts sont ceux des calculs du §11.3 (grammaire vérifiée ; droits `forms.fill` et `pdf.script`) ; un lien `javascript:`, `vbscript:` ou `data:` est refusé. Un tarif qui n'est pas en euros n'est pas imprimé (règle P7).
+
 ## Licence
 
 AGPL-3.0-only, avec la même note de licence commerciale que le lecteur. Paged.js est MIT.

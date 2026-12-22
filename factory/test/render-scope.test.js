@@ -28,6 +28,10 @@ function variant(edit) {
   const dir = next('pkg');
   fs.cpSync(SRC, dir, { recursive: true });
   edit(dir);
+  // a package that has print/ lists `print` in modules and has its print/manifest.json (Part 1 section 1.1)
+  if (fs.existsSync(path.join(dir, 'print')) && !fs.existsSync(path.join(dir, 'print/manifest.json'))) {
+    write(dir, 'print/manifest.json', JSON.stringify({ print: '0.3', id: 'p', name: { en: 'Print' }, version: '1.0.0', defaultLocale: 'en', target: { tariff: 'demo_factory' }, models: [] }));
+  }
   const files = walk(dir).filter((f) => f !== 'manifest.json').sort();
   const modules = ['factory', ...(files.some((f) => f.startsWith('print/')) ? ['print'] : [])];
   const manifest = { oqf: '0.3', tariff: { id: 'demo_factory', version: '2026.1' }, modules, files: files.map((f) => ({ path: f, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex') })) };

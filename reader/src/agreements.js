@@ -4,7 +4,7 @@
 // (section 13): purchase = round(amount x prod(1 - d/100) over the discounts of the conditions, then of the agreements), one rounding.
 // `conditions.js` calls `prepareAgreements` and then `plan.applyLine` for every line; nothing here rounds.
 
-import { asTariff, choiceValues, effectiveDefinition, defaultLanguage } from './definition.js';
+import { asTariff, choiceValues, effectiveDefinition, defaultLanguage, isKnownVersion, VERSION_NAMES } from './definition.js';
 import { Decimal, HUNDRED } from './decimal.js';
 import { checkTableShape, compileTable } from './tables.js';
 import { toExpr } from './expr.js';
@@ -109,8 +109,9 @@ export function validateAgreement(agreement, tariffLike) {
     if (mode !== 'code' && act.codeSha256 !== undefined) err(`${path}.codeSha256`, "'codeSha256' belongs to the mode 'code'");
   };
 
-  only(agreement, ['oqf', 'agreement', 'supplier', 'tariff', 'for', 'activation', 'tables', 'advantages'], '');
-  if (agreement.oqf !== '0.1') err('oqf', "must be '0.1'");
+  only(agreement, ['oqf', 'currency', 'agreement', 'supplier', 'tariff', 'for', 'activation', 'tables', 'advantages'], '');
+  if (!isKnownVersion(agreement.oqf)) err('oqf', `must be ${VERSION_NAMES}`);
+  if (agreement.currency !== undefined && !(typeof agreement.currency === 'string' && /^[A-Z]{3}$/.test(agreement.currency))) err('currency', "'currency' must be an ISO 4217 code such as EUR");
   const head = agreement.agreement;
   if (!isObj(head)) err('agreement', "'agreement' must be an object { id, version, … }");
   else {
@@ -199,11 +200,19 @@ export function validateAgreement(agreement, tariffLike) {
   return { valid: errors.length === 0, errors, warnings };
 }
 
+/** The amounts of an agreement are in its `currency`: when it names one, it is that of the tariff. */
+function currencyProblem(agreement, doc) {
+  if (typeof agreement.currency !== 'string' || agreement.currency === doc.tariff?.currency) return null;
+  return `this agreement is in ${agreement.currency}, the tariff is in ${doc.tariff?.currency}`;
+}
+
 /** Supplier and tariff id against the tariff; true when one of them differs (reported as an error). */
 function tariffMismatch(agreement, tariff, err) {
   const doc = tariff.document;
   let bad = false;
   if (typeof agreement.supplier === 'string' && agreement.supplier !== doc.supplier?.id) { err('supplier', `this agreement is from supplier '${agreement.supplier}', the tariff is from '${doc.supplier?.id}'`); bad = true; }
+  const currency = currencyProblem(agreement, doc);
+  if (currency) { err('currency', currency); bad = true; }
   if (isObj(agreement.tariff) && typeof agreement.tariff.id === 'string' && agreement.tariff.id !== doc.tariff?.id) { err('tariff.id', `this agreement is for the tariff '${agreement.tariff.id}', not '${doc.tariff?.id}'`); bad = true; }
   return bad;
 }
@@ -478,6 +487,8 @@ class Plan {
       if (!v) { v = validateAgreement(a); if (isObj(a)) cache.set(a, v); }
       if (!v.valid) throw new Error(`invalid agreement${isObj(a?.agreement) ? ` '${a.agreement.id}'` : ''}: ${v.errors[0].path}: ${v.errors[0].message}`);
       if (a.supplier !== supplier) throw new Error(`this agreement is from supplier '${a.supplier}', the tariff is from '${supplier}'`);
+      const currency = currencyProblem(a, tariff.document);
+      if (currency) throw new Error(currency);
       const entry = { doc: a, ai, id: a.agreement.id, version: a.agreement.version, reason: this.agreementReason(a, tariffInfo), advs: [] };
       a.advantages.forEach((adv, i) => {
         const reason = entry.reason ? null : this.advantageReason(a, adv);

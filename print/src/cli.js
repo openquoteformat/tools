@@ -25,9 +25,11 @@ function parse(args) {
   }
   return { pos, opt, one: (k, d) => opt[k]?.[0] ?? d };
 }
+/** One line for a request that the rendering refused (rule P2). */
+const blockedLine = (b) => `P2  blocked request (${b.type}${b.part ? `, ${b.part}` : ''}): ${b.url}`;
 const htmlOf = (src) => (fs.statSync(src).isDirectory() ? ['price-list.html', 'index.html'].map((f) => path.join(src, f)).find(fs.existsSync) ?? fs.readdirSync(src).filter((f) => f.endsWith('.html')).map((f) => path.join(src, f))[0] : src);
 
-/** Runs a command; returns the exit code (0 ok, 1 usage or failure, 2 build errors, 3 check gap). */
+/** Runs a command; returns the exit code (0 ok, 1 usage or failure, 2 build errors or blocked requests, 3 check gap). */
 export async function run(argv, log = console.log) {
   const [cmd, ...rest] = argv, { pos, opt, one } = parse(rest);
   try {
@@ -48,14 +50,18 @@ export async function run(argv, log = console.log) {
         const { renderSeries } = await import('./pdf.js'), list = JSON.parse(fs.readFileSync(path.join(src, 'pages.json'), 'utf8'));
         const out = path.resolve(one('out', path.join(src, `pages-${engine}.pdf`)));
         const r = await renderSeries(list.map((p) => ({ id: p.id, html: path.join(src, p.html) })), out, { engine, gotenberg, pdfa: !!opt.pdfa });
-        log(`${out}: ${r.parts.length} pages merged`); return 0;
+        log(`${out}: ${r.parts.length} pages merged`);
+        for (const b of r.blocked) log(blockedLine(b));
+        return r.blocked.length ? 2 : 0;
       }
       const html = htmlOf(src), out = path.resolve(one('out', path.join(path.dirname(html), `${path.basename(html, '.html')}-${engine}.pdf`)));
       if (opt.pdfa) (await import('./pdf.js')).assertPdfa(html); // PDF/A: no calculation and no script (§11.4)
       const r = await renderPdf(path.resolve(html), out, { engine, gotenberg });
       let fields = null; // the anchors of {% field %} become real PDF form fields (the same for every engine)
       if (fs.readFileSync(html, 'utf8').includes('data-oqf-field')) { const { processFields } = await import('./fields.js'); fields = await processFields(out, out + '.form', path.resolve(html)); fs.renameSync(out + '.form', out); }
-      log(`${out} (${engine}): ${Object.keys(r.pages).length} destinations, pages stable: ${r.stable}${fields ? `, ${fields.fields.length} form fields` : ''}`); return 0;
+      log(`${out} (${engine}): ${Object.keys(r.pages).length} destinations, pages stable: ${r.stable}${fields ? `, ${fields.fields.length} form fields` : ''}`);
+      for (const b of r.blocked) log(blockedLine(b));
+      return r.blocked.length ? 2 : 0;
     }
     if (cmd === 'check') {
       const { check } = await import('./check.js');
@@ -65,16 +71,22 @@ export async function run(argv, log = console.log) {
         const reports = []; let ok = true, list = JSON.parse(fs.readFileSync(path.join(src, 'pages.json'), 'utf8'));
         const { documentPapers } = await import('./check.js'), papers = [...new Set(list.flatMap((p) => [...documentPapers(fs.readFileSync(path.resolve(src, p.html), 'utf8'))]))]; // a merged PDF holds the papers of all its pages
         for (const p of list) { const r = await check({ package: path.resolve(pkg), html: path.resolve(src, p.html), pdfs, language: one('language'), papers }); ok = ok && r.ok; reports.push({ page: p.id, ...r.report }); }
-        log(JSON.stringify(reports, null, 1)); log(ok ? 'check: OK' : 'check: GAPS FOUND'); return ok ? 0 : 3;
+        log(JSON.stringify(reports, null, 1)); for (const p of reports) for (const b of p.resources.blocked) log(blockedLine({ ...b, part: p.page })); log(ok ? 'check: OK' : 'check: GAPS FOUND'); return ok ? 0 : 3;
       }
       const r = await check({ package: path.resolve(pkg), html: path.resolve(htmlOf(src)), pdfs, language: one('language') });
-      log(JSON.stringify(r.report, null, 1)); log(r.ok ? 'check: OK' : 'check: GAPS FOUND');
+      log(JSON.stringify(r.report, null, 1)); for (const b of r.report.resources.blocked) log(blockedLine(b)); log(r.ok ? 'check: OK' : 'check: GAPS FOUND');
       return r.ok ? 0 : 3;
     }
     if (cmd === 'validate') {
       const { validatePackage } = await import('./validate.js');
       if (!pos[0]) throw new Error('validate <package folder> [--model id]');
-      if (!fs.existsSync(path.join(path.resolve(pos[0]), 'print'))) { log('validate: no print module in this package, nothing to validate'); return 0; }
+      if (!fs.existsSync(path.join(path.resolve(pos[0]), 'print'))) { // rule P7 on the currency holds without print/ too (§7.7)
+        const { currencyProblem } = await import('./currency.js'), given = path.resolve(pos[0]);
+        const file = fs.statSync(given).isDirectory() ? path.join(given, 'tariff.json') : given; // a folder may hold no tariff (conditions alone)
+        const why = fs.existsSync(file) ? currencyProblem(JSON.parse(fs.readFileSync(file, 'utf8'))) : null;
+        if (why) { log(`P7  tariff.currency: ${why}`); log('validate: 1 violation(s) (P7)'); return 3; }
+        log('validate: no print module in this package, nothing to validate'); return 0;
+      }
       const r = await validatePackage(path.resolve(pos[0]), { model: one('model'), language: one('language') });
       for (const x of r.violations) log(`${x.rule}  ${x.path}: ${x.message}`);
       log(r.violations.length ? `validate: ${r.violations.length} violation(s) (${r.rules.join(', ')})` : 'validate: OK'); return r.violations.length ? 3 : 0;

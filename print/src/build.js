@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open, loadReader } from './node.js';
 import { rightsViolations } from './validate.js';
+import { assertPrintableCurrency } from './currency.js';
+import { readingGuard, outsideError } from './sandbox.js';
+import { readFieldSpecs } from './fields.js';
+import { assertFieldSpec, missingFieldRights } from './fieldspec.js';
 import { configureFormat, paperFormat } from './print.js';
 import { pageVars, normaliseTheme } from './theme.js';
 
@@ -20,12 +24,16 @@ const merge = (a, b) => (b === undefined ? a : a && b && typeof a === 'object' &
 const settingsFile = (model) => (fs.statSync(model).isDirectory() ? path.join(model, 'settings.json') : model);
 
 /** Reads settings.json of a model and its parents (`extends`: a built-in name, a sibling in models/, or a relative path). */
-export function loadSettings(model) {
-  const file = settingsFile(path.resolve(model)), dir = path.dirname(file), s = readSettings(file);
+export function loadSettings(model, guard) {
+  const file = settingsFile(path.resolve(model)), dir = path.dirname(file);
+  // what a model may name: its own folder, the folders next to it (`extends`), the built-in models
+  const own = guard ?? readingGuard([path.dirname(dir), BUILTIN_MODELS]);
+  const s = readSettings(own.file(file));
   const css = (s.css ?? []).map((c) => path.resolve(dir, c));
   if (!s.extends) return { ...s, _dirs: [dir], _css: css };
   const parentDir = [path.resolve(dir, s.extends), path.join(path.dirname(dir), s.extends), path.join(BUILTIN_MODELS, s.extends)].find((d) => fs.existsSync(path.join(d, 'settings.json')));
   if (!parentDir) throw new Error(`extends "${s.extends}" not found (looked next to the model and in the built-in models)`);
+  own.file(path.join(parentDir, 'settings.json'));
   const p = loadSettings(parentDir);
   return { ...merge(p, s), _dirs: [dir, ...p._dirs], _css: [...p._css, ...css] };
 }
@@ -53,15 +61,15 @@ export const hasPrintModule = (pkg) => fs.existsSync(path.join(pkg, 'print', 'ma
  * `extends` is a path relative to print/, templates are looked for in the model, then in shared/, then in print/.
  * @returns {object} settings in the form `loadSettings` returns, plus `_manifest` and `_model`
  */
-export function loadPrintModel(pkgDir, id, { variant = (f) => f } = {}) {
-  const printDir = path.join(pkgDir, 'print'), manifest = readJson(path.join(printDir, 'manifest.json'));
+export function loadPrintModel(pkgDir, id, { variant = (f) => f, guard = readingGuard([pkgDir]) } = {}) {
+  const printDir = path.join(pkgDir, 'print'), manifest = readJson(guard.file(path.join(printDir, 'manifest.json')));
   const model = id ? manifest.models.find((m) => m.id === id) : manifest.models.find((m) => m.default) ?? manifest.models[0];
   if (!model) throw new Error(`model "${id}" is not in print/manifest.json (${manifest.models.map((m) => m.id).join(', ')})`);
   const modelDir = path.join(printDir, model.path), file = path.join(modelDir, model.settings ?? 'settings.json');
   const chain = [], seen = new Set();
   for (let f = file; f; ) { // the chain of `extends`, child first; a loop is refused (rule P6)
     if (seen.has(f)) throw new Error('loop in extends (rule P6)');
-    seen.add(f); const s = readSettings(variant(f)); chain.push({ s, dir: path.dirname(f) });
+    seen.add(f); const s = readSettings(guard.file(variant(guard.file(f)))); chain.push({ s, dir: path.dirname(f) });
     f = s.extends ? path.join(printDir, s.extends) : null;
   }
   let merged = {}; const css = [];
@@ -94,11 +102,16 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   const pkgFolder = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() ? path.resolve(pkgPath) : null;
   const isModule = pkgFolder && hasPrintModule(pkgFolder) && !(model && fs.existsSync(model));
   const printDir = isModule ? path.join(pkgFolder, 'print') : null;
-  const manifest0 = isModule ? readJson(path.join(printDir, 'manifest.json')) : null;
+  const pkgDir = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() ? path.resolve(pkgPath) : path.dirname(path.resolve(pkgPath));
+  const guard = readingGuard([pkgDir, BUILTIN_MODELS, path.join(ROOT, 'shared')]); // rule P2: nothing else is read
+  const manifest0 = isModule ? readJson(guard.file(path.join(printDir, 'manifest.json'))) : null;
   const lang0 = language ?? manifest0?.defaultLocale;
   const variant = isModule ? await variantResolver(printDir, lang0, manifest0.defaultLocale) : (f) => f;
+  const read = (f) => fs.readFileSync(guard.file(variant(f)), 'utf8'), json = (f) => JSON.parse(read(f));
+  const isFile = (f) => fs.existsSync(f) && fs.statSync(f).isFile();
   // `model` is a model folder (a free-standing model), or the id of a model of the print module of the package, or absent (its default model)
-  const settings = isModule ? loadPrintModel(pkgFolder, model, { variant }) : loadSettings(model ?? path.join(BUILTIN_MODELS, 'plain'));
+  const settings = isModule ? loadPrintModel(pkgFolder, model, { variant, guard }) : loadSettings(model ?? path.join(BUILTIN_MODELS, 'plain'));
+  if (!isModule) guard.roots.push(...settings._dirs); // a model folder that the caller chose
   const pap = paperFormat(paper ?? settings.paper ?? 'A4 portrait');
   // rule P6: a `paper` asked by the user is one of the papers offered (`page.formats`, the model over the manifest)
   const offered = isModule ? { ...(manifest0.page ?? {}), ...(settings._model.page ?? {}) }.formats : null;
@@ -109,41 +122,58 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
     const bad = rightsViolations(pkgFolder, settings._model.id);
     if (bad.length && rightsMode === 'enforce') throw new Error(`rule P8: ${bad.map((x) => `${x.path}: ${x.message}`).join('; ')}`);
   }
-  const pkgDir = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() ? path.resolve(pkgPath) : path.dirname(path.resolve(pkgPath));
   // 1. images: model folders, then package media, then the media library; every used image is COPIED into out/images (relative addresses)
   const copied = new Map();
   const copy = (src, name) => { if (!copied.has(src)) { const n = name ?? path.basename(src); copied.set(src, n); fs.copyFileSync(src, path.join(out, 'images', n)); } return 'images/' + copied.get(src); };
   const imageDirs = [...settings._dirs.map((d) => path.join(d, 'images')), path.join(pkgDir, 'print', 'images'), path.join(pkgDir, 'media'), pkgDir]; // a file of print/images/ (§9.3), then a path of the package
-  const localImage = (name) => { for (const d of imageDirs) { const f = variant(path.join(d, name)); if (fs.existsSync(f) && fs.statSync(f).isFile()) return copy(f, path.basename(name)); } return null; };
+  const localImage = (name) => {
+    if (path.isAbsolute(name)) { guard.refused.push(name); return null; }
+    for (const d of imageDirs) { const f = variant(path.join(d, name)); if (isFile(f)) return guard.check(f) ? copy(f, path.basename(name)) : null; }
+    return null;
+  };
   // the media index (§9.2): print/media.json, or the file that `media` of the manifest names; `file` is a path of the package. (A free-standing model may name its own index in `media`.)
   let media;
+  if (isModule && manifest0.media) guard.file(path.join(printDir, manifest0.media));
   const indexFile = isModule ? [manifest0.media ? path.join(printDir, manifest0.media) : null, path.join(printDir, 'media.json')].filter(Boolean).map(variant).find(fs.existsSync) : settings.media ? path.resolve(settings._dirs[0], settings.media) : null;
   if (indexFile) {
-    const index = readJson(indexFile), base = isModule ? pkgFolder : path.dirname(indexFile);
-    media = { images: index.images, give: (e) => copy(path.resolve(base, e.path ?? e.file), `${e.id}${path.extname(e.file)}`) };
+    const index = JSON.parse(fs.readFileSync(guard.file(indexFile), 'utf8')), base = isModule ? pkgFolder : path.dirname(indexFile);
+    // the name of the copy comes from the id: no separator of it may lead outside images/
+    media = { images: index.images, give: (e) => copy(guard.file(path.resolve(base, e.path ?? e.file)), `${e.id}${path.extname(e.file)}`.replace(/[\\/]/g, '-')) };
   }
   // variables.json of the model (and of the models it extends): short names of paths for `{price radio}` (§6.3), offered to the templates as `variables`
   const variables = {};
-  for (const d of [...settings._dirs].reverse()) { const f = variant(path.join(d, 'variables.json')); if (fs.existsSync(f)) Object.assign(variables, readJson(f)); }
+  for (const d of [...settings._dirs].reverse()) { const f = variant(path.join(d, 'variables.json')); if (fs.existsSync(f)) Object.assign(variables, json(path.join(d, 'variables.json'))); }
   // 2. LiquidJS: templates searched in the model, its parents, shared/, then the built-in models; every read goes through the language variants
   const roots = [...settings._dirs.filter((d) => fs.existsSync(d)), BUILTIN_MODELS];
-  const nodeFs = { readFileSync: (p) => fs.readFileSync(variant(p), 'utf8'), readFile: async (p) => fs.promises.readFile(variant(p), 'utf8'), existsSync: (p) => fs.existsSync(variant(p)), exists: async (p) => fs.existsSync(variant(p)), resolve: (root, file, ext) => path.resolve(root, path.extname(file) ? file : file + ext), sep: '/', contains: (root, file) => path.resolve(file).startsWith(path.resolve(root)), dirname: path.dirname };
-  const node = await open(pkgPath, { language: language ?? settings.language, format: settings.format ?? {}, media, localImage, otherPackages: Object.fromEntries(Object.entries(settings.packages ?? {}).map(([k, v]) => [k, path.resolve(settings._dirs[0], v)])), liquid: { root: roots, extname: '.liquid', fs: nodeFs, relativeReference: false, ...(liquidOptions ?? {}) } });
+  // templates (layout, render, include): LiquidJS looks in the roots only; a name that would read outside the package is noted
+  const there = (p) => fs.existsSync(variant(p)) && guard.check(variant(p));
+  const contains = (root, file) => { const r = path.resolve(root), f = path.resolve(file); return f === r || f.startsWith(r + path.sep); };
+  const nodeFs = {
+    readFileSync: read, readFile: async (p) => read(p), existsSync: there, exists: async (p) => there(p),
+    resolve: (root, file, ext) => { const f = path.resolve(root, path.extname(file) ? file : file + ext); if ((path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) && fs.existsSync(f)) guard.check(f); return f; },
+    sep: '/', contains, containsSync: contains, dirname: path.dirname,
+  };
+  const node = await open(pkgPath, { language: language ?? settings.language, format: settings.format ?? {}, media, localImage, otherPackages: Object.fromEntries(Object.entries(settings.packages ?? {}).map(([k, v]) => [k, guard.file(path.resolve(settings._dirs[0], v))])), liquid: { root: roots, extname: '.liquid', fs: nodeFs, relativeReference: false, ...(liquidOptions ?? {}) } });
   const { api, liquid } = node;
+  assertPrintableCurrency(node.pkg.document); // with or without print/ (rule P7)
   api.options.images = merge(settings.images ?? {}, imagesOverride ?? {});
   api.options.defaultInput = settings.default_input ?? {};
   api.options.swatches = settings.swatches ?? {}; // colour of a value by its id (§4.1)
   configureFormat(settings.format ?? {});
   // templates of layouts are visible to the short syntax (the order of unnamed values, the names of the page layouts)
   api.templates = {};
-  for (const d of settings._dirs) { const ld = path.join(d, 'layouts'); if (fs.existsSync(ld)) for (const f of fs.readdirSync(ld)) if (f.endsWith('.liquid')) api.templates['layouts/' + f.replace(/\.liquid$/, '')] ??= fs.readFileSync(variant(path.join(ld, f)), 'utf8'); }
+  for (const d of settings._dirs) { const ld = path.join(d, 'layouts'); if (fs.existsSync(ld)) for (const f of fs.readdirSync(ld)) if (f.endsWith('.liquid')) api.templates['layouts/' + f.replace(/\.liquid$/, '')] ??= read(path.join(ld, f)); }
   // 3. style sheets: the library, the base, then the model's; fonts and images named by `url()` are copied (the same relative address works next to the HTML)
-  const read = (f) => fs.readFileSync(variant(f), 'utf8');
   const assetDirs = (cssFile) => [path.dirname(cssFile), ...(printDir ? [printDir] : []), ...settings._dirs];
   const copyAssets = (cssFile, text) => {
+    // an absolute path, or a `..` that leaves the package: nothing to copy, and rule P2
+    for (const u of [...text.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)].map((m) => m[2].trim().split(/[?#]/)[0])) {
+      if (u.startsWith('/') && !u.startsWith('//')) guard.refused.push(u);
+      else if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(u) && u.split(/[\\/]/).includes('..') && !assetDirs(cssFile).some((d) => guard.allows(path.resolve(d, u)))) guard.refused.push(u);
+    }
     for (const u of relativeUrls(text)) {
       const clean = u.split(/[?#]/)[0], src = assetDirs(cssFile).map((d) => variant(path.resolve(d, clean))).find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
-      if (!src) continue;
+      if (!src || !guard.check(src)) continue;
       const dest = path.join(out, clean); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest);
     }
     return text;
@@ -155,7 +185,7 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   const data = {};
   for (const d of [...settings._dirs].reverse().map((x) => path.join(x, 'data'))) { // the model is read last: it wins
     if (!fs.existsSync(d)) continue;
-    for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.json')).sort()) data[f.replace(/\.json$/, '')] = readJson(variant(path.join(d, f)));
+    for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.json')).sort()) data[f.replace(/\.json$/, '')] = json(path.join(d, f));
   }
   const tariffDoc = node.pkg.document.tariff, docTitle = tariffDoc?.label ? api.tariff.lib(tariffDoc.label) : tariffDoc.id;
   const lang = language ?? settings.language ?? tariffDoc?.defaultLanguage ?? 'en';
@@ -189,7 +219,7 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
     try {
     if (job.md) {
       if (!node.pages) throw new Error('Markdown pages need the markdown-it package');
-      const src = fs.readFileSync(job.md, 'utf8'), front = src.replace(/\r/g, '').match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
+      const src = fs.readFileSync(given ? job.md : guard.file(job.md), 'utf8'), front = src.replace(/\r/g, '').match(/^---\n([\s\S]*?)\n---/)?.[1] ?? '';
       for (const l of front.split('\n')) { const k = l.match(/^([\w-]+)\s*:\s*(.*)$/); if (k) meta[k[1]] = k[2].trim().replace(/^["']|["']$/g, ''); }
       if (!paper) { const t = pagePaper(meta, null, manifest0); if (t) partPaper = paperFormat(t); }
       // the footer of a page model counts the pages of the whole document (a part is taken for one sheet)
@@ -200,12 +230,20 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
       liquid.options.globals = { ...liquid.options.globals, ...globalsOf(partPaper) };
       html = await liquid.renderFile(job.template, { title: docTitle });
     }
-    } catch (e) { // a template that goes beyond a limit of §5.1 (time, memory, size) is stopped: a visible error replaces the document, and it is counted
+    } catch (e) {
+      if (guard.refused.length) throw outsideError(guard.refused); // "not found" of a name that leads outside
+      // a template that goes beyond a limit of §5.1 (time, memory, size) is stopped: a visible error replaces the document, and it is counted
       if (!/limit/i.test(String(e.message))) throw e;
       const code = 'limit-exceeded', message = String(e.message).split('\n')[0];
       api.errors.push({ function: 'template', code, message });
       html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><title>${docTitle}</title></head><body><div class="oqf-error" role="alert" data-oqf-error="${code}"><strong>OQF error</strong> ${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div></body></html>`;
     }
+    if (guard.refused.length) throw outsideError(guard.refused);
+    // the fields of the output, written by the tag or by hand: a calculation of §11.3 only, and the rights of the model (rule P8)
+    const specs = readFieldSpecs(html);
+    specs.forEach(assertFieldSpec);
+    const lacking = isModule && rightsMode === 'enforce' ? missingFieldRights(specs, settings._model.rights) : [];
+    if (lacking.length) throw Object.assign(new Error(`rule P8: the output of the model "${settings._model.id}" holds form fields that need the rights ${lacking.join(', ')}, not declared in its \`rights\``), { rule: 'P8' });
     const file = path.join(out, `${job.name}.html`);
     fs.writeFileSync(file, html);
     parts.push({ id: job.name, html, file, paper: partPaper, meta });

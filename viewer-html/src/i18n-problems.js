@@ -43,12 +43,15 @@ const EXPLANATIONS = {
   'The viewer caught an unexpected error and carried on. The rest of the page still works; if this looks like a bug, copy the message and report it.': 'Le visualiseur a intercepté une erreur inattendue et continue. Le reste de la page fonctionne ; si cela ressemble à un bogue, copiez le message et signalez-le.',
   'A tariff is a tariff.json (alone, or at the root of a package folder or zip). Open the folder that contains it, or drop the file itself.': 'Un tarif est un tariff.json (seul, ou à la racine d’un dossier de paquet ou d’un zip). Ouvrez le dossier qui le contient, ou déposez le fichier lui-même.',
   'The files do not fit together (an include, a catalogue or the manifest). Nothing is evaluated until this is fixed.': 'Les fichiers ne vont pas ensemble (une inclusion, un catalogue ou le manifeste). Rien n’est calculé tant que ce n’est pas corrigé.',
+  'This JSON is refused by the format: an object has no two members with the same name, and there are limits of size and depth. Every program must read the same values from a package.': 'Ce JSON est refusé par le format : un objet n’a pas deux membres de même nom, et la taille et la profondeur sont limitées. Tous les programmes doivent lire les mêmes valeurs dans un paquet.',
+  'The reference reader refuses this package: a path, a limit or manifest.json breaks a rule of the format. Nothing is evaluated until this is fixed.': 'Le lecteur de référence refuse ce paquet : un chemin, une limite ou manifest.json enfreint une règle du format. Rien n’est calculé tant que ce n’est pas corrigé.',
   'manifest.json lists the files of a package with their SHA-256. A published package must match it exactly; while you edit, this is only a warning.': 'manifest.json liste les fichiers d’un paquet avec leur SHA-256. Un paquet publié doit lui correspondre exactement ; pendant l’édition, ce n’est qu’un avertissement.',
 };
 
 // messages: [pattern, replacement]; $1... are the captured parts
 const MESSAGES = [
   [/^(.*) \(line (\d+), column (\d+)\)$/s, (m, a, l, c) => `${jsonMessage(a)} (ligne ${l}, colonne ${c})`],
+  [/^(.+) is not listed in manifest\.json, it is not read: (.*)\.$/s, (m, f) => `${f} n’est pas listé dans manifest.json, il n’est pas lu.`],
   [/^(.+) is missing: (.*)\.$/s, (m, f, why) => `${f} est manquant : ${why.replace('tariff.json lists it in "include"', 'tariff.json le liste dans « include »').replace(/^tariff\.translations declares it for (.+)$/, 'tariff.translations le déclare pour $1').replace('manifest.json lists it', 'manifest.json le liste').replace('a media entry points to it', 'une entrée media y renvoie')}.`],
   [/^The package has no tariff\.json at its root\.$/, () => 'Le paquet n’a pas de tariff.json à sa racine.'],
   [/^not valid JSON$/, () => 'JSON invalide'],

@@ -10,6 +10,8 @@
 // objects to the last digit; only the lookups are faster. `serializeCompiled` (compiled-io.js) writes all of this so that a cache can
 // reopen the tariff without validating or parsing anything again.
 
+import { noOverflow } from './limits.js';
+import { EvaluationError } from './evaluate.js';
 import { asTariff, compiledTables, defaultLanguage, DefinitionError, effectiveDefinition, choiceValues, labelResolved, labelText } from './definition.js';
 import { assertEvaluable, evaluateIn } from './evaluate.js';
 import { recordExpressions, toExpr } from './expr.js';
@@ -23,7 +25,7 @@ import { parseMessage } from './icu.js';
 import { sha256Hex } from './sha256.js';
 
 /** Version of this reader: a compiled tariff written by another version is refused (it is compiled again). */
-export const READER_VERSION = '0.1.0';
+export const READER_VERSION = '0.3.0-draft';
 /** Version of the layout of a serialised compiled tariff. */
 export const COMPILED_FORMAT = 1;
 
@@ -308,7 +310,7 @@ export class CompiledTariff {
    */
   evaluate(input, options = {}) {
     assertEvaluable(this.tariff, input);
-    return evaluateIn(this.withLayers(options.catalogues), input, this.engine, options); // `conditions` and `date`: the restrictions of section 13.3
+    return noOverflow(() => evaluateIn(this.withLayers(options.catalogues), input, this.engine, options), (m) => new EvaluationError(m)); // `conditions` and `date`: the restrictions of section 13.3
   }
 
   /**

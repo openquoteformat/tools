@@ -1,6 +1,7 @@
 // One-shot verdict on a tariff: is it valid, and do its conformance cases prove its prices?
 // Used by `oqf verdict`. Not part of the specification: a convenience for people and tools that need one answer.
 
+import { parseJson } from './definition.js';
 import { readFileSync } from 'node:fs';
 import { LoadError } from './definition.js';
 import { loadTariff } from './definition-fs.js';
@@ -53,7 +54,7 @@ export function computeVerdict(source, caseFiles = []) {
   for (const f of files) {
     let doc;
     try {
-      doc = JSON.parse(readFileSync(f, 'utf8'));
+      doc = parseJson(readFileSync(f, 'utf8'), f);
     } catch (e) {
       reasons.push(`cannot read case file ${f}: ${e.message}`);
       continue;

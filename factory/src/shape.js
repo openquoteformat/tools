@@ -63,3 +63,13 @@ export function checkManifestShape(manifest, tariffVersion) {
     throw bad(`the version ${tariffVersion} of the tariff is not in target.versions '${versions}'`);
   }
 }
+
+/**
+ * The paper of a form (section 3.5): each member from the first of the form's `page`, the `paper` of its design and the `page` of the module
+ * that gives it, then A4 portrait (the margin of 10 mm is that of the layout model).
+ */
+export function paperOf(formDef, design, manifest) {
+  const sources = [formDef.page, design?.paper, manifest.page];
+  const first = (member) => sources.map((p) => p?.[member]).find((v) => v !== undefined);
+  return { size: first('size') ?? 'A4', orientation: first('orientation') ?? 'portrait', margin: first('margin') };
+}

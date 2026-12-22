@@ -109,6 +109,7 @@ function evaluateBasketIn(tariff, input, options = {}) {
   return {
     oqf: doc.oqf,
     tariff: { id: doc.tariff.id, version: doc.tariff.version },
+    ...(doc.oqf === '0.3' ? { currency: doc.tariff.currency } : {}),
     ...(ctx.market !== null ? { market: ctx.market } : {}),
     status,
     items: evaluated.map((e) => e.result),

@@ -49,7 +49,13 @@ Every opening runs a full check first, and says what it found:
    by the viewer's own scanner, because the messages of `JSON.parse` differ between browsers.
 3. **Structure and rules** of the specification (the reader's validation): each error with its file, JSON path, rule (`§15 rule 11`…),
    an explanation and the text concerned. Warnings are kept apart.
-4. **Manifest hashes**: a warning (and not even checked in live-folder mode).
+4. **Manifest**: what the reference reader refuses is refused here: in every version a hash that differs or a listed file that is
+   missing; in a 0.3 package a file that is not listed (before 0.3 it is a warning). In live-folder mode none of them refuses.
+   A file that is not listed, or that a system adds (`.DS_Store`, a hidden folder), is never read, in any version and any mode.
+5. **A package received from someone else** (Part 0, §8): an unknown version, a module folder that is not declared, a path that leaves
+   the package, two zip entries of the same path (or that a system would write to the same file: case, Unicode form, final dots
+   and spaces), a symbolic link in a zip, a duplicate JSON member and the limits of the reader
+   (`reader/src/limits.js`) are refused, in live-folder mode too. A browser cannot see that a file of a dropped folder is a link.
 
 The **Problems** tab groups them by file, errors first, with counts in the header. An error that blocks says so: the price list cannot be
 used until it is fixed. A warning lets you carry on. An unexpected exception is caught and listed there too, with its context; nothing

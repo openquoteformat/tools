@@ -1,13 +1,14 @@
 // Writes the conformance suite of the factory module: spec/conformance/0.3/factory/{valid,invalid}/.
 // Every case is a complete package (manifest.json with the hash of every file, tariff.json, factory/). It starts from the fictitious test package of
 // test/fixtures/pkg, adds a dispatcher and a form script, and breaks one rule at a time.
-//   valid/<name>/            package, order.json, request.json, plan.json (the expected plan: canonical JSON, then one newline), plan.sha256
-//   invalid/rule-F<n>-<why>/ package, expect.json { rule, mode: "validate" | "check", also? }; for "check": order.json (and request.json, plan.json when the case needs them)
+//   valid/<name>/            package/, order.json, request.json, plan.json (the expected plan: canonical JSON, then one newline), plan.sha256
+//   invalid/rule-F<n>-<why>/ package/, expect.json { rule, mode: "validate" | "check", also? }; for "check": order.json (and request.json, plan.json when the case needs them)
+// Only the folders of the cases written here are replaced; any other folder of the suite is left as it is.
 // usage: node scripts/make-conformance.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluate, loadTariff } from '@openquoteformat/reader';
+import { evaluate, loadTariff, tariffContentSha256 } from '@openquoteformat/reader';
 import { sha256HexSync } from '@openquoteformat/reader/browser';
 import { loadFactoryPackage, createPlanner, canonicalJson, planHash } from '../src/index.js';
 
@@ -62,12 +63,14 @@ function scripted() {
   files.set('factory/scripts/door.js', DOOR);
   return files;
 }
+const sha = (text) => sha256HexSync(new TextEncoder().encode(text));
 const json = (files, file, change) => { const v = JSON.parse(files.get(file)); change(v); files.set(file, JSON.stringify(v, null, 2) + '\n'); };
 const sub = (files, file, from, to) => { const t = files.get(file); if (!t.includes(from)) throw new Error(`${file} does not contain ${from}`); files.set(file, t.replace(from, to)); };
 
-/** Write a package folder: its files, then the manifest (hashes of what is written, unless `manifest` changes it). */
-function writePackage(dir, files, { manifest } = {}) {
-  fs.rmSync(dir, { recursive: true, force: true });
+/** Write the folder of a case anew, with its package in `package/`: its files, then the manifest (hashes of what is written, unless `manifest` changes it). */
+function writePackage(caseDir, files, { manifest } = {}) {
+  fs.rmSync(caseDir, { recursive: true, force: true });
+  const dir = path.join(caseDir, 'package');
   for (const [f, text] of files) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), text);
@@ -75,11 +78,11 @@ function writePackage(dir, files, { manifest } = {}) {
   const t = JSON.parse(files.get('tariff.json')).tariff;
   const m = {
     oqf: '0.3', tariff: { id: t.id, version: t.version }, modules: ['factory'],
-    files: [...files.keys()].sort().map((f) => ({ path: f, sha256: sha256HexSync(new TextEncoder().encode(files.get(f))) })),
+    files: [...files.keys()].sort().map((f) => ({ path: f, sha256: sha(files.get(f)) })),
   };
   manifest?.(m);
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(m, null, 2) + '\n');
-  return sha256HexSync(new TextEncoder().encode(JSON.stringify(m, null, 2) + '\n'));
+  return sha(JSON.stringify(m, null, 2) + '\n');
 }
 
 // ---- orders ------------------------------------------------------------------------------------------------------------------------
@@ -113,6 +116,29 @@ const CASES = {
       win(14, 'W01b', { width: 1000 }),
     ],
   },
+  'different-todos-stay-apart': {
+    why: 'Two cells to complete that wait for different things stay on two lines, two that wait for the same thing merge.',
+    change: (f) => json(f, 'factory/tables/glass_code.json', (t) => { t.rows = [t.rows[0]]; }),
+    items: [win(1, 'Salon', { glass: 'dg_acoustic_44_2' }), win(2, 'Chambre', { glass: 'tg_4_12_4_12_4' }), win(3, 'Bureau', { glass: 'dg_acoustic_44_2' })],
+  },
+  'raw-on-miss-without-a-value': {
+    why: 'onMiss raw with a composite key: the first window has no remark, so there is no value to write and the cell is empty with no-value; the second has one and gets the ids of its key values.',
+    change: (f) => {
+      json(f, 'factory/tables/glass_code.json', (t) => { t.columns.unshift({ id: 'remark', type: 'text' }); t.key = ['remark', 'glass']; t.rows.forEach((r) => r.unshift('plain')); });
+      json(f, 'factory/forms/window-reno/mapping.json', (m) => { Object.assign(m.slots.glass, { from: { table: 'glass_code', key: ['remark', 'glass'], column: 'code' }, onMiss: 'raw' }); });
+    },
+    items: [win(1, 'Salon'), win(2, 'Chambre', { remark: 'frosted' })],
+  },
+  'pending-order-after-a-form-change': {
+    why: 'tariff.contentSha256 of the order decides; its tariff.sha256 is that of an earlier package and is only information.',
+    items: [win(1, 'Salon')],
+    tariffRef: (hash, contentSha256) => ({ sha256: 'a'.repeat(64), contentSha256 }),
+  },
+  'target-hash-of-tariff-json': {
+    why: 'target.sha256 of the factory manifest is the hash of tariff.json.',
+    change: (f) => json(f, 'factory/manifest.json', (m) => { m.target.sha256 = sha(f.get('tariff.json')); }),
+    items: [win(1, 'Salon')],
+  },
   'sheets-annex-and-form-script': {
     why: 'A sheet form with an annex that follows it (only for the doors that have a fanlight) and a form script that sets the barrel reference or flags it to complete.',
     items: [door(1, 'Front'), door(2, 'Patio', { width: 1050, hand: 'right', fanlight: 'none', lock: 'multi_3', door_type: 'double' }), door(3, 'Side', { lock: 'multi_3', fanlight_height: 300 })],
@@ -135,9 +161,7 @@ const REQUEST = { locale: 'en', generatedOn: '2026-12-18', documents: 'one' };
 const planText = (plan) => canonicalJson(plan) + '\n';
 
 async function main() {
-  for (const d of ['valid', 'invalid']) fs.rmSync(path.join(OUT, d), { recursive: true, force: true }); // the README of the suite is written by hand
   const planner = await createPlanner();
-  const tmp = path.join(OUT, '.tariff');
   // the tariff is the one of the test package; its object is needed to compute the `result` of each item
   const tariff = loadTariff(path.join(BASE, 'tariff.json'));
 
@@ -145,10 +169,13 @@ async function main() {
   const valid = path.join(OUT, 'valid');
   for (const [name, c] of Object.entries(CASES)) {
     const dir = path.join(valid, name);
-    const hash = writePackage(dir, scripted());
+    const files = scripted();
+    c.change?.(files);
+    const hash = writePackage(dir, files);
     const order = orderFor(tariff, hash, c.items);
+    if (c.tariffRef) Object.assign(order.tariff, c.tariffRef(hash, tariffContentSha256(path.join(dir, 'package'))));
     const request = c.request ?? REQUEST;
-    const pkg = loadFactoryPackage(dir);
+    const pkg = loadFactoryPackage(path.join(dir, 'package'));
     const plan = planner.makePlan(order, pkg, request);
     fs.writeFileSync(path.join(dir, 'order.json'), JSON.stringify(order, null, 2) + '\n');
     fs.writeFileSync(path.join(dir, 'request.json'), JSON.stringify(request, null, 2) + '\n');
@@ -173,6 +200,8 @@ async function main() {
     (f) => json(f, 'tariff.json', (t) => { t['x-factory-forms'] = { note: 'forms of the workshop belong in factory/' }; }));
   staticCase('rule-F4-design-and-template', 'F4', 'The form door-fanlight has both a template and a design.',
     (f) => json(f, 'factory/manifest.json', (m) => { m.forms.find((x) => x.id === 'door-fanlight').design = 'design.json'; }));
+  staticCase('rule-F4-check-slot-with-value-source', 'F4', 'The slot has_fanlight of door-sheet is of type check and has a value source: a check slot has a check source and no other.',
+    (f) => json(f, 'factory/forms/door-sheet/mapping.json', (m) => { m.slots.has_fanlight.from = { value: 'fanlight' }; }));
   staticCase('rule-F4-follows-loop', 'F4', 'Two annexes follow one another: annex-a follows annex-b and annex-b follows annex-a. They carry only the order reference, so no other rule has anything to say.',
     (f) => {
       const slim = (id, follows) => ({ id, label: { en: id }, layout: 'sheet', follows, path: `forms/${id}/`, template: 'main.liquid', mapping: 'mapping.json', entries: { mode: 'per-unit' }, rights: ['forms.fill'] });
@@ -194,6 +223,8 @@ async function main() {
     (f) => sub(f, 'factory/forms/door-fanlight/main.liquid', '<p>{% slot "ref" %}</p>', '<p>{% slot "ref" %}</p><p>{{ "now" | date: "%Y-%m-%d" }}</p>'));
   staticCase('rule-F10-amount-in-a-form', 'F10', 'The notes of the window form write an amount.',
     (f) => json(f, 'factory/forms/window-reno/design.json', (d) => { d.notes = { en: 'Deposit of 150 EUR to pay at the order.' }; }));
+  staticCase('rule-F10-order-path-reads-a-total', 'F10', 'The slot customer of window-reno reads basket.total, which is not one of the order paths of Part 4 section 4.2.',
+    (f) => json(f, 'factory/forms/window-reno/mapping.json', (m) => { m.slots.customer.from = { order: 'basket.total' }; }));
   staticCase('rule-F12-slot-not-declared', 'F12', 'The design of door-sheet draws a slot, finish, that mapping.json does not declare.',
     (f) => json(f, 'factory/forms/door-sheet/design.json', (d) => { d.body.push([{ slot: 'finish', caption: 'Finish', w: 40 }]); }));
   staticCase('rule-F14-script-reaches-the-network', 'F14', 'The dispatcher calls fetch (with a relative path, so that no address is written). The sandbox gives no fetch either, so F8 is reported with it.',
@@ -219,6 +250,13 @@ async function main() {
   checkCase('rule-F11-order-for-another-tariff', 'F11', 'The order carries a tariff.sha256 that is not the hash of the package: it is refused before anything is planned.',
     () => {}, (tariff) => ({ order: orderFor(tariff, 'f'.repeat(64), [win(1, 'Salon')]) }));
 
+  checkCase('rule-F11-content-hash-differs', 'F11', 'tariff.sha256 is the hash of the package but tariff.contentSha256 is not that of its content: contentSha256 decides, and the order is refused.',
+    () => {}, (tariff, hash) => {
+      const order = orderFor(tariff, hash, [win(1, 'Salon')]);
+      order.tariff.contentSha256 = 'f'.repeat(64);
+      return { order };
+    });
+
   for (const c of cases) {
     const files = scripted();
     c.change(files);
@@ -226,7 +264,7 @@ async function main() {
     const hash = writePackage(dir, files, { manifest: c.manifest });
     fs.writeFileSync(path.join(dir, 'expect.json'), JSON.stringify({ rule: c.rule, mode: c.mode, ...(c.also ? { also: c.also } : {}), why: c.why }, null, 2) + '\n');
     if (c.mode === 'check') {
-      const pkg = (() => { try { return loadFactoryPackage(dir); } catch { return null; } })();
+      const pkg = (() => { try { return loadFactoryPackage(path.join(dir, 'package')); } catch { return null; } })();
       const ctx = { plan: (order) => planner.makePlan(order, pkg, REQUEST) };
       const made = c.make(tariff, hash, ctx);
       fs.writeFileSync(path.join(dir, 'order.json'), JSON.stringify(made.order, null, 2) + '\n');
@@ -235,7 +273,6 @@ async function main() {
     }
     console.log(`invalid/${c.name}`);
   }
-  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 await main();

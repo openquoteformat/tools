@@ -3,6 +3,7 @@
 
 import { Catalogues, fallbackChain, pickEntry, tagProblem } from './i18n.js';
 import { keyShape, locate } from './keys.js';
+import { isKnownVersion, VERSION_NAMES } from './definition.js';
 import { MessageSyntaxError, parseMessage } from './icu.js';
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -10,7 +11,7 @@ const MEMBERS = ['oqf', 'language', 'messages', 'review'];
 
 /**
  * Check a catalogue document.
- * Errors: not an object, an unknown member, `oqf` not "0.1", `language` that is not a valid tag (or that differs from the declared tag),
+ * Errors: not an object, an unknown member, an `oqf` that is not a known version, `language` that is not a valid tag (or that differs from the declared tag),
  * `messages` not an object, a message that is not a text, a key that does not follow the grammar of section 2.8, a message label that is
  * not valid ICU. Warnings: a key that follows the grammar but names no text of the tariff.
  * @param {unknown} doc
@@ -24,7 +25,7 @@ export function checkCatalogue(doc, index, where, declared) {
   const err = (path, message) => errors.push({ path: path ? `${where}.${path}` : where, message });
   if (!isObj(doc)) { err('', 'a translation catalogue is a JSON object'); return { errors, warnings }; }
   for (const k of Object.keys(doc)) if (!MEMBERS.includes(k) && !k.startsWith('x-')) err(k, `unknown member '${k}'`);
-  if (doc.oqf !== '0.1') err('oqf', "'oqf' must be \"0.1\"");
+  if (!isKnownVersion(doc.oqf)) err('oqf', `'oqf' must be ${VERSION_NAMES}`);
   const problem = tagProblem(doc.language);
   if (problem) err('language', `language: ${problem}`);
   else if (declared !== undefined && doc.language !== declared) err('language', `the catalogue declares language '${doc.language}' but tariff.translations lists it under '${declared}': they must be the same tag`);

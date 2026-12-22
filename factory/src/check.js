@@ -11,11 +11,12 @@ import { Decimal, evaluateExpression, sha256HexSync } from '@openquoteformat/rea
 import { paperFormat } from '@openquoteformat/print';
 import { loadPdf } from '@openquoteformat/print/pdfdoc';
 import { unmarkedAmounts } from '@openquoteformat/print/validate';
-import { remoteResources } from '@openquoteformat/print/check';
+import { remoteResources, blockedByRendering } from '@openquoteformat/print/check';
 import { FactoryError } from './errors.js';
-import { canonicalJson, planHash } from './canonical.js';
+import { isSystemFile } from './package.js';
+import { canonicalJson, planHash, comparableCell, comparablePlan } from './canonical.js';
 import { createPlanner } from './planner.js';
-import { buildUnits } from './units.js';
+import { buildUnits, unitScope } from './units.js';
 import { entryCell, orderCell, valueText } from './cells.js';
 import { mergeCells, slotsOfScope } from './entries.js';
 import { total } from './paginate.js';
@@ -49,19 +50,7 @@ function checkHashes(pkg, report) {
     else if (sha(file).toLowerCase() !== String(f.sha256).toLowerCase()) report.hashes.bad.push({ rule: 'F1', path: f.path, reason: 'the hash is not the one of the manifest' });
   }
   const walk = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.relative(pkg.dir, path.join(dir, e.name)).split(path.sep).join('/')])) : []);
-  for (const f of walk(path.join(pkg.dir, 'factory'))) if (!listed.has(f)) report.hashes.bad.push({ rule: 'F1', path: f, reason: 'not listed in the manifest' });
-}
-
-/** The scope of a calc origin: the `inputs` (dotted names) as nested objects, for the expression language. */
-function scopeOfInputs(inputs) {
-  const scope = {};
-  for (const [name, v] of Object.entries(inputs ?? {})) {
-    const parts = name.split('.');
-    let cur = scope;
-    parts.slice(0, -1).forEach((p) => { cur = (cur[p] ??= {}); });
-    cur[parts.at(-1)] = v;
-  }
-  return scope;
+  for (const f of walk(path.join(pkg.dir, 'factory'))) if (!listed.has(f) && !isSystemFile(f)) report.hashes.bad.push({ rule: 'F1', path: f, reason: 'not listed in the manifest' });
 }
 
 /** Step 3: every cell is rebuilt from its origin. A merged slot is rebuilt by recomputing the cell of each unit of the entry and applying the merge rule of the slot. */
@@ -84,17 +73,20 @@ function replayOrigins(plan, order, pkg, report) {
     const def = (manifest.forms ?? []).find((x) => x.id === f.form);
     const mapping = pkg.factory.forms?.[f.form]?.mapping;
     if (!def || !mapping) { bad({ form: f.form, reason: 'the plan has a form that the package does not have' }); continue; }
-    const check = (cell, expected, where) => {
+    const check = (cell, expected, where, combined = false) => {
       report.origins.checked++;
       if (cell === undefined) return bad({ ...where, reason: 'missing cell' });
       if (cell.origin?.kind === 'script') return scriptOk(f.form, cell, where);
-      if (canonicalJson(cell) !== canonicalJson(expected)) bad({ ...where, reason: 'the cell is not the one rebuilt from its origin', expected, found: cell });
-      // a calculation replayed on its own inputs gives its value
-      if (cell.state === 'filled' && cell.origin?.kind === 'calc') {
+      if (canonicalJson(comparableCell(cell)) !== canonicalJson(comparableCell(expected))) bad({ ...where, reason: 'the cell is not the one rebuilt from its origin', expected, found: cell });
+      // the expression of a calc origin, evaluated again in the scope of its unit, gives the value (`inputs` is not compared). A value joined or
+      // added over several units is not the one of an expression: the comparison above has recomputed it.
+      if (!combined && cell.state === 'filled' && cell.origin?.kind === 'calc') {
+        const unit = byPath.get(cell.origin.unit);
+        const view = unit && def.entries?.mode === 'per-piece' ? { ...unit, quantity: 1 } : unit;
         let v = null;
-        try { v = evaluateExpression(cell.origin.expr, scopeOfInputs(cell.origin.inputs)); } catch { /* not replayable */ }
+        try { if (view) v = evaluateExpression(cell.origin.expr, unitScope(view, units, new Map())); } catch { /* not replayable */ }
         const want = typeof cell.value === 'boolean' ? v === true : valueText(v);
-        if (want !== cell.value) bad({ ...where, reason: 'the expression replayed on its inputs does not give the value', expected: want, found: cell.value });
+        if (want !== cell.value) bad({ ...where, reason: 'the expression evaluated again in the scope of the unit does not give the value', expected: want, found: cell.value });
       }
     };
     for (const [id, slot] of slotsOfScope(mapping, 'order')) check(f.common?.[id], orderCell(slot, ctx), { form: f.form, slot: id, scope: 'common' });
@@ -105,7 +97,7 @@ function replayOrigins(plan, order, pkg, report) {
         for (const [id, slot] of slotsOfScope(mapping, 'entry')) {
           const cells = list.map((u) => entryCell(slot, def.entries?.mode === 'per-piece' ? { ...u, quantity: 1 } : u, ctx));
           const expected = list.length === 1 ? cells[0] : mergeCells(slot.merge ?? 'identity', cells, e.units);
-          check(e.cells[id], expected, { form: f.form, sheet: sheet.n, units: e.units, slot: id });
+          check(e.cells[id], expected, { form: f.form, sheet: sheet.n, units: e.units, slot: id }, list.length > 1 && ['join', 'sum'].includes(slot.merge));
         }
       }
       // totals: over the form on the last page, over the sheet on each page
@@ -153,7 +145,8 @@ async function readPdf(file) {
     const type = f.constructor.name.replace('PDF', '');
     return { name: f.getName(), type, ...(type === 'TextField' ? { value: f.getText() ?? '' } : {}), ...(type === 'CheckBox' ? { checked: f.isChecked() } : {}), ...(type === 'RadioGroup' ? { selected: f.getSelected() ?? null } : {}) };
   });
-  return { sizes, fields, keywords: String(doc.getKeywords?.() ?? '') };
+  const attached = doc.getAttachments().find((a) => a.name === 'oqf-plan.json');
+  return { sizes, fields, plan: attached ? new TextDecoder().decode(attached.data) : null };
 }
 
 /** The fields that the plan expects in the PDF of one document: a name, a type and an initial value for every cell drawn (a slot `unused` has no field), and the blank lines. */
@@ -198,7 +191,7 @@ function pdftotext(file) {
 
 /** Steps 6 and 7 (and the amounts of rule F10 in the text of the PDF). */
 async function checkPdfs(plan, pkg, { map: pdfs, unmatched }, report) {
-  const hash = planHash(plan);
+  const comparable = canonicalJson(comparablePlan(plan));
   // a PDF given that is the PDF of no document, and a document whose PDF was not given, are reported and fail the step
   report.pdf.unmatched = unmatched;
   report.pdf.absent = [];
@@ -226,9 +219,12 @@ async function checkPdfs(plan, pkg, { map: pdfs, unmatched }, report) {
     }
     const forms = new RegExp(`^(?:${doc.forms.map((x) => x.replace(/[-]/g, '\\-')).join('|')})__s\\d+__`);
     for (const name of found.keys()) if (!expected.has(name)) { if (forms.test(name)) report.pdf.orphans.push({ doc: doc.id, name }); else report.pdf.free_fields++; }
-    // the plan attached to the PDF is the plan replayed (its hash is in the keywords)
-    const k = /oqf-plan-sha256:([0-9a-f]{64})/.exec(read.keywords);
-    if (k && k[1] !== hash) report.plan.differences.push({ rule: 'F9', path: `(${path.basename(file)} keywords)`, expected: hash, found: k[1] });
+    // the plan attached to the PDF, when there is one, is equivalent to the plan under check
+    if (read.plan !== null) {
+      let same = false;
+      try { same = canonicalJson(comparablePlan(JSON.parse(read.plan))) === comparable; } catch { /* a text that is not a plan */ }
+      if (!same) report.plan.differences.push({ rule: 'F9', path: `(${path.basename(file)} oqf-plan.json)`, expected: 'the plan under check', found: 'another plan' });
+    }
     const text = pdftotext(file);
     if (text !== null) for (const m of text.matchAll(AMOUNT)) report.errors.push({ rule: 'F10', code: 'amount-in-pdf', message: `the text of ${path.basename(file)} holds an amount ("${m[0].trim()}")` });
   }
@@ -269,7 +265,7 @@ export async function checkFactory({ order, pkg, request = {}, plan: given, pdf,
     pages: { count: 0, sizes: [], mismatch: [] },
     pdf: { checked: false, absent: [], unmatched: [], fields_expected: 0, missing: [], different: [], orphans: [], free_fields: 0 },
     hashes: { checked: 0, bad: [] },
-    resources: { remote: [] },
+    resources: { remote: [], rendered: false },
     errors: [],
     validation: { violations: [], warnings: [], uncovered: [], stale: [] },
     violations: [],
@@ -295,9 +291,11 @@ export async function checkFactory({ order, pkg, request = {}, plan: given, pdf,
     return a;
   };
   const planner = injected ?? await createPlanner({ runScript: twice });
+  const notes = [];
   let recomputed;
   try {
-    recomputed = planner.makePlan(order, pkg, request);
+    recomputed = planner.makePlan(order, pkg, request, { onNote: (note) => notes.push(note) });
+    if (notes.length) report.order.notes = notes;
   } catch (e) {
     if (!(e instanceof FactoryError)) throw e;
     report.errors.push({ ...(e.rule ? { rule: e.rule } : {}), code: e.code, message: e.message, ...(e.issues ? { issues: e.issues } : {}) });
@@ -305,7 +303,6 @@ export async function checkFactory({ order, pkg, request = {}, plan: given, pdf,
     return report;
   }
   if (canonicalJson(order) !== orderBefore || canonicalJson(pkg.tariff.document) !== tariffBefore) report.errors.push({ rule: 'F13', code: 'order-modified', message: 'planning changed the order or the tariff' });
-  const want = canonicalJson(recomputed);
   let plan = recomputed;
   if (given !== undefined) {
     let parsed = null;
@@ -313,8 +310,8 @@ export async function checkFactory({ order, pkg, request = {}, plan: given, pdf,
     if (parsed === null) report.plan.differences.push({ rule: 'F9', path: '/', expected: 'a plan', found: 'a text that is not JSON' });
     else {
       plan = parsed;
-      for (const d of diff(recomputed, parsed)) report.plan.differences.push({ rule: 'F9', ...d });
-      if (!report.plan.differences.length && typeof given === 'string' && given !== want) report.plan.differences.push({ rule: 'F9', path: '/', expected: 'the canonical form', found: 'another byte form of the same plan' });
+      // two programs need not give the same bytes: the comparable forms are compared (section 6.6)
+      for (const d of diff(comparablePlan(recomputed), comparablePlan(parsed))) report.plan.differences.push({ rule: 'F9', ...d });
     }
   }
   report.plan.sha256 = planHash(plan);
@@ -331,14 +328,21 @@ export async function checkFactory({ order, pkg, request = {}, plan: given, pdf,
   // 6 and 7
   if (pdf !== undefined) await checkPdfs(plan, pkg, pdfByDocument(pdf, plan.documents), report);
 
-  // 8: the text of the HTML, when it is given
+  // 8: the text of the HTML, when it is given, and what it asks for once its scripts have run
   const htmls = html === undefined ? {} : typeof html === 'string' ? { [plan.documents[0]?.id ?? 'all']: html } : html;
   for (const [id, file] of Object.entries(htmls)) {
     const text = fs.readFileSync(file, 'utf8');
     for (const a of remoteResources(text)) report.resources.remote.push({ rule: 'F2', where: `${id}.html`, address: a });
+    // the document is loaded in Chrome with the network cut; without Chrome, a document that holds a script cannot be verified and fails
+    let asked;
+    try { asked = await blockedByRendering(file); } catch (e) { asked = [{ url: '', type: `not verified: ${e.message}` }]; }
+    for (const { url, type } of asked) report.resources.remote.push({ rule: 'F2', where: `${id}.html`, address: url || null, message: url ? `blocked request (${type}): ${url}` : type });
     for (const a of unmarkedAmounts(text)) report.errors.push({ rule: 'F10', code: 'amount-in-output', message: `the HTML of '${id}' writes an amount ("${a}")` });
     for (const m of text.matchAll(/data-oqf-error="([^"]+)"/g)) if (!['table-miss', 'expr-error'].includes(m[1])) report.errors.push({ code: m[1], message: `a visible error in ${id}.html (${m[1]})` });
   }
+
+  // the network is checked by a rendering only when every document of the plan has its HTML
+  report.resources.rendered = plan.documents.every((d) => Object.hasOwn(htmls, d.id));
 
   // 9: the visible errors
   for (const f of plan.forms) {

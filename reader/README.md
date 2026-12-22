@@ -18,7 +18,7 @@ node bin/oqf.js i18n extract <tariff> --locale <tag>     # every translatable te
 node bin/oqf.js i18n missing <tariff> --locale <tag> [--strict]   # the keys with no text written for that locale
 node bin/oqf.js list     <tariff> [--market <BE>] [--conditions f ...] [--date YYYY-MM-DD] [--language tag] [--json] # the ranges and products as they appear in a market and under the restrictions
 node bin/oqf.js test     <tariff> [cases.json ...]      # a package without case files runs conformance/*.json
-node bin/oqf.js order    <tariff> <order.json>          # checks an order against the tariff (Part 2, section 4)
+node bin/oqf.js order    <tariff> <order.json>          # checks an order against the tariff (Part 2, section 4), with its two hashes; prints the notes
 node bin/oqf.js verdict  <tariff> [cases.json ...] [--json]   # one answer: valid + cases pass, ends with a VERDICT line
 node bin/oqf.js bench    <tariff> <prices.csv | cases.json> [...] [--tolerance n] [--json]   # price bench, ends with a BENCH line
 node bin/oqf.js agreement <agreement.json> [<tariff>]   # validates a supplier agreement (rule 12), against the tariff when given
@@ -62,6 +62,8 @@ The [viewer](../viewer/) adds prices to a bench from what is on screen.
 
 A package is a directory with `manifest.json` (SHA-256 of every listed file is
 checked) and `tariff.json`; a single document works too. The ZIP form (`.oqf`) is not supported.
+Symbolic links are refused; a file that is not listed is refused in 0.3, and only reported (never read) in 0.1 and 0.2.
+Section 8 of Part 0: an object with two members of the same name is refused in every document, and the limits are in `LIMITS` (256 nested levels of folders, JSON values, expressions and reference chains; 10 000 files; 200 MB).
 
 ## API (`src/index.js`)
 
@@ -80,6 +82,11 @@ const restricted = evaluate(tariff, input, { conditions, date: '2026-10-02' }); 
 validateConditions(conditions, tariff);                      // { valid, errors, warnings } (rule 13 of section 15)
 listForMarket(tariff, null, { conditions, date: '2026-10-02', language: 'en' }); // products and ranges with the restrictions: `hide` left out, `block` not available
 const report = runCases(tariff, casesDocument);              // { passed, failed, results }
+
+// orders (Part 2). orderItem prepares an ordered item for a dealer with restrictions: the input then gives, with the tariff alone, what was shown
+const item = orderItem(tariff, input, { conditions, date });      // { input, result }; throws OrderError (the value to choose)
+const hash = tariffContentSha256('path/to/package-or-file.json'); // order.tariff.contentSha256 (Node only)
+const check = checkOrder(tariff, order, { sha256, contentSha256: hash }); // { ok, issues, items, notes }
 
 // languages, translation catalogues and markets (sections 2.3, 2.7 to 2.9, 3.1)
 const t2 = loadTariff('path/to/package', { catalogues: [distributorLayer] });          // layers of the program win over the package's

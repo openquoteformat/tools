@@ -38,6 +38,6 @@ test('live folder: the manifest a folder needs lists every file but itself, sort
 test('live folder: with hashes not checked, a stale manifest is no warning', async () => {
   const doc = { oqf: '0.1', tariff: { id: 't', version: '1', label: 'T' }, products: {} };
   const files = new Map([['tariff.json', new TextEncoder().encode(JSON.stringify(doc))], ['manifest.json', new TextEncoder().encode(JSON.stringify({ oqf: '0.1', tariff: { id: 't', version: '1' }, files: [{ path: 'tariff.json', sha256: '0'.repeat(64) }] }))]]);
-  assert.ok((await assemblePackage(files)).packageWarnings.length > 0);
+  assert.equal((await assemblePackage(files)).tariff, null); // a finished package: the hash refuses it
   assert.equal((await assemblePackage(files, { checkHashes: false })).packageWarnings.length, 0);
 });

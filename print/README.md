@@ -103,6 +103,10 @@ One document that uses every capability is printed by each engine, and one test 
 
 The two gaps of Paged.js are kept as `todo` tests: they run, and tell when Paged.js fixes them. On the price list of the `showcase` example (546 amounts), the three engines found every amount in the PDF text; Paged.js cut the same document into 8 pages instead of 7 (its own pagination). **Paged.js is worth using only to get a table of contents in one pass or when `target-counter` is needed; Chrome stays the default.**
 
+## Network and files: a package is not trusted
+
+A page may hold a script (Part 3 §2.3). While a document is rendered, Chrome is cut from the network (no name resolved, dead proxy, loopback included, no WebRTC UDP) and every request is intercepted: only `data:`, `blob:`, `about:` and the files of the folder of the document pass. A refused request is an error: `pdf` lists it (`P2  blocked request`, exit code 2), `check` and `validate` fail with rule P2, and `renderPdf` / `renderSeries` return it as `blocked`; `blockedRequests(html)` gives the list without printing. `check` therefore needs Chrome for a document that holds a script. Gotenberg cannot be cut from here: it is refused a document with a script, an `on…` attribute, a frame, a redirection or an address outside the folder, and what it gets carries a Content-Security-Policy. While the HTML is made, nothing outside the folder of the package is read (templates, settings, style sheets, fonts, media index, data, symbolic links): rule P2. In the PDF, the only scripts are those of the calculations of §11.3 (checked grammar; rights `forms.fill` and `pdf.script`); a `javascript:`, `vbscript:` or `data:` link is refused. A tariff that is not in euros is not printed (rule P7).
+
 ## Rendering the examples
 
 ```

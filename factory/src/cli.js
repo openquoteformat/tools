@@ -51,12 +51,13 @@ export async function run(argv, log = console.log, warn = console.error) {
         const html = Object.fromEntries(pdf.map((f) => [path.basename(f, '.pdf'), f.replace(/\.pdf$/, '.html')]).filter(([, h]) => fs.existsSync(h)));
         const r = await checkFactory({ order, pkg, request, ...(one('plan') ? { plan: fs.readFileSync(path.resolve(one('plan')), 'utf8').replace(/\n$/, '') } : {}), ...(pdf.length ? { pdf } : {}), ...(Object.keys(html).length ? { html } : {}) });
         log(JSON.stringify(r, null, 1));
+        for (const note of r.order.notes ?? []) warn(`note: ${note.path}: ${note.message}`);
         for (const v of r.violations) log(`${v.rule}  ${v.where}: ${v.message}`);
-        log(r.ok ? 'check: OK' : 'check: FAILED');
+        log(`${r.ok ? 'check: OK' : 'check: FAILED'}${r.resources.rendered ? '' : ' (network not checked by rendering: the HTML of the documents was not given, give --pdf with its .html beside it)'}`);
         return r.ok ? 0 : 3;
       }
       const { createPlanner } = await import('./planner.js');
-      const plan = (await createPlanner()).makePlan(order, pkg, request);
+      const plan = (await createPlanner()).makePlan(order, pkg, request, { onNote: (note) => warn(`note: ${note.path}: ${note.message}`) });
       const signals = `${plan.summary.todo} cell(s) to complete, ${plan.summary.unserved} unit(s) served by no form`;
       if (cmd === 'plan') {
         if (one('out')) { fs.writeFileSync(path.resolve(one('out')), canonicalJson(plan) + '\n'); log(`${one('out')}: ${plan.summary.forms} form(s), ${plan.summary.sheets} sheet(s), ${plan.summary.cells} cells, sha256 ${planHash(plan)}`); } else log(canonicalJson(plan));

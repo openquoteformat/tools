@@ -5,8 +5,9 @@
 // "matches the schema" are written by hand here, member by member.
 
 import { Decimal } from './decimal.js';
-import { Tariff, asTariff, effectiveDefinition, DefinitionError, roundingOf } from './definition.js';
+import { Tariff, asTariff, effectiveDefinition, DefinitionError, roundingOf, isKnownVersion, VERSION_NAMES } from './definition.js';
 import { toExpr } from './expr.js';
+import { isStackOverflow, isTooDeep, longChain, LIMITS, STACK_MESSAGE } from './limits.js';
 import { FUNCTION_ARITY } from './evaluator.js';
 import { ExprError, RESERVED } from './lexer.js';
 import { checkTableShape, compileTable } from './tables.js';
@@ -63,11 +64,68 @@ const isScalar = (x) => x === null || ['string', 'number', 'boolean'].includes(t
 export function validateTariff(tariffLike) {
   const tariff = asTariff(tariffLike);
   if (tariff.validation) return tariff.validation;
-  const v = new Validator(tariff);
-  v.run();
-  const result = { valid: v.errors.length === 0, errors: v.errors, warnings: v.warnings, info: v.infos };
+  const refused = (path, message) => ({ valid: false, errors: [{ path, message }], warnings: [], info: [] });
+  let result;
+  try {
+    // over a limit (Part 0, section 8), nothing else is checked: the checks walk the tariff by recursion
+    const over = overLimit(tariff.document);
+    if (over) result = refused(over.path, over.message);
+    else {
+      const v = new Validator(tariff);
+      v.run();
+      result = { valid: v.errors.length === 0, errors: v.errors, warnings: v.warnings, info: v.infos };
+    }
+  } catch (e) {
+    if (!isStackOverflow(e)) throw e;
+    result = refused('', STACK_MESSAGE);
+  }
   tariff.validation = result;
   return result;
+}
+
+/** The first limit a document goes over: nested values, a chain of `use`, a chain of computed values. Without recursion. */
+function overLimit(doc) {
+  if (isTooDeep(doc)) return { path: '', message: `over the limit of ${LIMITS.depth} levels of nested values` };
+  const blocks = isObj(doc?.blocks) ? doc.blocks : {};
+  const usesOf = (src) => (Array.isArray(src?.use) ? src.use.filter((b) => typeof b === 'string' && Object.hasOwn(blocks, b)) : []);
+  const block = longChain(new Map(Object.keys(blocks).map((id) => [id, usesOf(blocks[id])])));
+  if (block !== null) return { path: `blocks.${block}.use`, message: `the chain of 'use' from block '${block}' is over the limit of ${LIMITS.depth} levels` };
+  for (const [pid, product] of Object.entries(isObj(doc?.products) ? doc.products : {})) {
+    // the computed values of the product and of every block it uses
+    const sources = [product];
+    const seen = new Set();
+    for (let i = 0; i < sources.length; i++) {
+      for (const b of usesOf(sources[i])) {
+        if (!seen.has(b)) sources.push(blocks[b]);
+        seen.add(b);
+      }
+    }
+    const next = new Map();
+    for (const src of sources) for (const c of Array.isArray(src?.computed) ? src.computed : []) if (typeof c?.id === 'string') next.set(c.id, namesRead(c.expr));
+    if (next.size <= LIMITS.depth) continue;
+    const id = longChain(next);
+    if (id !== null) return { path: `products.${pid}.computed`, message: `the chain of computed values from '${id}' is over the limit of ${LIMITS.depth} levels` };
+  }
+  return null;
+}
+
+/** The first segment of every path an expression reads; none when it cannot be parsed (the validation says so later). */
+function namesRead(member) {
+  let ast;
+  try {
+    ast = toExpr(member);
+  } catch {
+    return [];
+  }
+  const names = [];
+  const stack = [ast];
+  while (stack.length) {
+    const n = stack.pop();
+    if (n === null || typeof n !== 'object') continue;
+    if (n.t === 'ref') names.push(n.path[0]);
+    else if (n.t !== 'lit') for (const v of Object.values(n)) if (typeof v === 'object') stack.push(v);
+  }
+  return names;
 }
 
 class Validator {
@@ -182,6 +240,12 @@ class Validator {
   }
 
   /** media: an array of { path, role?, label? } (section 2.4). */
+  /** A path that is not relative to the package root; 0.3 also refuses `\` and a drive letter (Part 0, section 8). */
+  leavesPackage(path) {
+    if (path.startsWith('/') || path.split('/').includes('..')) return true;
+    return this.doc.oqf === '0.3' && (path.includes('\\') || /^[A-Za-z]:/.test(path));
+  }
+
   checkMedia(media, path) {
     if (media === undefined) return;
     if (!Array.isArray(media)) return this.err(path, 'media is an array of { path, role?, label? }');
@@ -189,12 +253,12 @@ class Validator {
       const p = `${path}[${i}]`;
       this.only(m, ['path', 'role', 'fallback', 'label'], p);
       if (!isObj(m) || typeof m.path !== 'string' || m.path === '') return this.err(p, 'a media entry needs a path');
-      if (m.path.startsWith('/') || m.path.split('/').includes('..')) this.err(`${p}.path`, 'media path is relative to the package root');
+      if (this.leavesPackage(m.path)) this.err(`${p}.path`, 'media path is relative to the package root');
       if (m.role !== undefined && !['photo', 'icon', 'drawing', 'document', 'model'].includes(m.role)) this.err(`${p}.role`, "role is 'photo', 'icon', 'drawing', 'document' or 'model'");
       // a 3D model (glTF) may name an image to use where the program cannot show it (section 2.4)
       if (m.fallback !== undefined) {
         if (typeof m.fallback !== 'string' || m.fallback === '') this.err(`${p}.fallback`, 'fallback is the path of an image');
-        else if (m.fallback.startsWith('/') || m.fallback.split('/').includes('..')) this.err(`${p}.fallback`, 'media path is relative to the package root');
+        else if (this.leavesPackage(m.fallback)) this.err(`${p}.fallback`, 'media path is relative to the package root');
       }
       if (m.role === 'model' && typeof m.path === 'string' && !/\.(glb|gltf)$/i.test(m.path)) this.warn(`${p}.path`, 'a medium of role model is a glTF file (.glb or .gltf)');
       if (m.label !== undefined) this.checkLabel(m.label, `${p}.label`);
@@ -292,7 +356,7 @@ class Validator {
       return;
     }
     this.only(doc, ['oqf', 'include', 'tariff', 'supplier', 'discountCodes', 'ranges', 'products', 'blocks', 'tables', 'basketLines', 'basketRules'], '');
-    if (doc.oqf !== '0.1' && doc.oqf !== '0.2' && doc.oqf !== '0.3') this.err('oqf', "'oqf' must be \"0.1\", \"0.2\" or \"0.3\"");
+    if (!isKnownVersion(doc.oqf)) this.err('oqf', `'oqf' must be ${VERSION_NAMES}`);
     // Part 3 rule P4 (0.2 only; a 0.1 tariff keeps its free extensions): a tariff carries nothing for printing, not even in an extension member
     if (doc.oqf === '0.2' || doc.oqf === '0.3') for (const k of Object.keys(doc)) if (k.startsWith('x-print')) this.err(k, `a tariff carries no information for printing: member '${k}' is refused (rule P4)`);
     // Part 4 rule F3 (0.3): a tariff carries nothing for the workshop either

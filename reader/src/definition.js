@@ -1,12 +1,20 @@
 // Loading tariff documents (section 1), effective definition of a product (section 4.1),
 // choice values including `valuesFrom` (section 5.2), labels (section 2.3) and rounding (section 3).
 
+import { LIMITS } from './limits.js';
+import { jsonProblem } from './strict-json.js';
 import { scalarToValue } from './ast-json.js';
 import { Decimal } from './decimal.js';
 import { compileTable, rowObject } from './tables.js';
 import { Catalogues, NO_CATALOGUES, resolveLabel, tagProblem } from './i18n.js';
 import { checkCatalogue } from './translations.js';
 import { buildIndex } from './keys.js';
+
+/** The specification versions this reader reads, for every document (Part 0, section 5); any other is refused. */
+export const OQF_VERSIONS = ['0.1', '0.2', '0.3'];
+export const isKnownVersion = (v) => OQF_VERSIONS.includes(v);
+/** For the messages: "0.1", "0.2" or "0.3". */
+export const VERSION_NAMES = OQF_VERSIONS.map((v) => `"${v}"`).join(', ').replace(/, ([^,]*)$/, ' or $1');
 
 /** Raised when a document or package cannot be read at all (bad JSON, hash mismatch, bad include...). */
 export class LoadError extends Error {
@@ -100,11 +108,17 @@ export function asTariff(x) {
 
 export function parseJson(text, label) {
   if (text.charCodeAt(0) === 0xfeff) throw new LoadError(`${label}: a byte order mark is not allowed`);
+  if (text.length > LIMITS.bytes) throw new LoadError(`${label}: over the limit of ${LIMITS.bytes} bytes`);
+  let value;
   try {
-    return JSON.parse(text);
+    value = JSON.parse(text);
   } catch (e) {
     throw new LoadError(`${label}: invalid JSON (${e.message})`);
   }
+  // Part 0, section 8: JSON.parse keeps one of two members with the same name and takes any depth
+  const problem = jsonProblem(text, value);
+  if (problem) throw new LoadError(`${label}: ${problem.message}`, [{ path: problem.path, message: `${label}: ${problem.message}` }]);
+  return value;
 }
 
 const INCLUDE_ARRAYS = ['ranges', 'discountCodes'];

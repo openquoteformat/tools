@@ -9,11 +9,11 @@ import { effectiveDefinition, choiceValues, expressionReferences } from '@openqu
 import { remoteResources } from '@openquoteformat/print/check';
 import functions from '@openquoteformat/print/functions.json' with { type: 'json' };
 import { FactoryError } from './errors.js';
-import { loadFactoryPackage } from './package.js';
+import { loadFactoryPackage, isSystemFile, listedFiles } from './package.js';
 import { checkManifestShape } from './shape.js';
 import { checkDesign, drawnSlots } from './design.js';
 import { productRanges } from './units.js';
-import { PRICE_FUNCTIONS, UNUSED_SLOT } from './names.js';
+import { PRICE_FUNCTIONS, UNUSED_SLOT, sourceProblem } from './names.js';
 
 /** The closed list of rights (section 3.6). */
 export const RIGHTS = ['order.read', 'tariff.read', 'plan.route', 'plan.fill', 'forms.fill', 'pdf.script'];
@@ -65,8 +65,9 @@ export function collectSources(pkg) {
   if (pkg.dir) {
     const root = path.join(pkg.dir, 'factory');
     const formOf = (rel) => (m.forms ?? []).find((f) => f.path && rel.startsWith(f.path))?.id;
+    const listed = listedFiles(pkg.manifest);
     for (const rel of walk(root)) {
-      if (covered.has(rel) || rel.startsWith('libs/')) continue;
+      if (covered.has(rel) || rel.startsWith('libs/') || (isSystemFile(rel) && !listed.has(`factory/${rel}`))) continue;
       const kind = { '.json': 'json', '.liquid': 'liquid', '.html': 'liquid', '.md': 'liquid', '.css': 'css', '.js': 'js' }[path.extname(rel)];
       if (!kind) continue;
       const text = fs.readFileSync(path.join(root, rel), 'utf8');
@@ -308,6 +309,14 @@ export function staticRules(pkg, out) {
   const servedAny = new Set(forms.flatMap((f) => [...servedProducts(forms, f, tariff)]));
   const declared = new Set(manifest['x-unserved'] ?? []);
   for (const p of productIds) if (!servedAny.has(p) && !declared.has(p)) warn('F5', `product ${p}`, `the product '${p}' is served by no form and is not listed in x-unserved`);
+
+  // F4 and F10: the source that each slot may have
+  for (const f of forms) {
+    for (const [id, s] of Object.entries(pkg.factory.forms?.[f.id]?.mapping?.slots ?? {})) {
+      const p = sourceProblem(s);
+      if (p) add(p.rule, `forms.${f.id}.slots.${id}`, p.message);
+    }
+  }
 
   // F6: tables
   const tableIds = new Set((manifest.tables ?? []).map((t) => t.id));

@@ -46,3 +46,30 @@ export function sha256Text(text) {
 export function planHash(plan) {
   return sha256Text(canonicalJson(plan));
 }
+
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const without = (obj, names) => (isObject(obj) ? Object.fromEntries(Object.entries(obj).filter(([k]) => !names.includes(k))) : obj);
+const each = (list, f) => (Array.isArray(list) ? list.map(f) : list);
+const values = (obj, f) => (isObject(obj) ? Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, f(v)])) : obj);
+const withMember = (obj, name, f) => (isObject(obj) && obj[name] !== undefined ? { ...obj, [name]: f(obj[name]) } : obj);
+
+/** A cell in its comparable form: without its `hint`, and without `inputs` and `row` of its origin. */
+export const comparableCell = (cell) => withMember(without(cell, ['hint']), 'origin', (o) => without(o, ['inputs', 'row']));
+
+/**
+ * The comparable form of a plan (Part 4 section 6.6): the plan without the texts for a person and the details of diagnosis, and only those,
+ * at those places. Two programs that agree give plans of the same comparable form; the hash of a plan only identifies a file.
+ */
+export function comparablePlan(plan) {
+  const cells = (o) => values(o, comparableCell);
+  const sheet = (s) => withMember(withMember(s, 'entries', (l) => each(l, (e) => withMember(e, 'cells', cells))), 'totals', cells);
+  const form = (f) => {
+    let out = without(f, ['selected']);
+    out = withMember(out, 'slots', (s) => values(s, (d) => without(d, ['label'])));
+    out = withMember(out, 'common', cells);
+    return withMember(out, 'sheets', (l) => each(l, sheet));
+  };
+  let out = withMember(plan, 'forms', (l) => each(l, form));
+  out = withMember(out, 'todo', (l) => each(l, (t) => without(t, ['hint'])));
+  return withMember(out, 'scripts', (l) => each(l, (s) => without(s, ['log'])));
+}

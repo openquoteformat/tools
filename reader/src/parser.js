@@ -12,6 +12,7 @@
 
 import { Decimal } from './decimal.js';
 import { ExprError, tokenize } from './lexer.js';
+import { LIMITS } from './limits.js';
 
 /** @typedef {{t: string, [k: string]: any}} Node */
 
@@ -21,6 +22,16 @@ class Parser {
     this.src = src;
     this.toks = tokenize(src);
     this.i = 0;
+    this.depth = 0;
+  }
+
+  /** The methods that call themselves go through here: nesting is limited before the call stack is. */
+  nested(fn) {
+    if (this.depth === LIMITS.depth) throw new ExprError(TOO_DEEP, this.tok.pos);
+    this.depth++;
+    const node = fn();
+    this.depth--;
+    return node;
   }
 
   get tok() {
@@ -50,7 +61,7 @@ class Parser {
   }
 
   expr() {
-    return this.or();
+    return this.nested(() => this.or());
   }
 
   or() {
@@ -66,7 +77,7 @@ class Parser {
   }
 
   not() {
-    if (this.accept('kw', 'not')) return { t: 'op', op: 'not', args: [this.not()] };
+    if (this.accept('kw', 'not')) return { t: 'op', op: 'not', args: [this.nested(() => this.not())] };
     return this.cmp();
   }
 
@@ -126,7 +137,7 @@ class Parser {
   }
 
   unary() {
-    if (this.accept('op', '-')) return { t: 'op', op: '-', args: [this.unary()] };
+    if (this.accept('op', '-')) return { t: 'op', op: '-', args: [this.nested(() => this.unary())] };
     return this.primary();
   }
 
@@ -258,5 +269,20 @@ function describe(t) {
  * @throws {ExprError}
  */
 export function parseExpression(src) {
-  return new Parser(src).parseAll();
+  const ast = new Parser(src).parseAll();
+  checkHeight(ast);
+  return ast;
+}
+
+const TOO_DEEP = `over the limit of ${LIMITS.depth} nested levels in an expression`;
+
+/** A long sum is parsed by a loop and still makes a deep tree, which the evaluator walks recursively. Without recursion. */
+export function checkHeight(ast) {
+  const stack = [[ast, 1]];
+  while (stack.length) {
+    const [node, depth] = stack.pop();
+    if (depth > LIMITS.depth) throw new ExprError(TOO_DEEP, 0);
+    const children = node.t === 'match' ? [node.subject, node.else, ...node.arms.map((a) => a.then)] : [node.cond, node.then, node.else, node.lo, node.hi, ...(node.args ?? []), ...(node.items ?? [])];
+    for (const c of children) if (c) stack.push([c, depth + 1]);
+  }
 }

@@ -23,13 +23,14 @@ export function buildEntries(formDef, mapping, unitList, ctx) {
 
 /**
  * Two cells are equal for the identity of a merge when they have the same state and the same value. A cell to complete (`todo`) is equal to another only when
- * the instruction (`hint`) and the origin are the same too: two units that wait for different things are not identical.
+ * both wait for the same thing: the same reason and the same origin; for a script, also the instruction it asked for (`hint`).
  */
 function cellKey(cell) {
   if (cell.state === 'todo') {
     const { unit, ...origin } = cell.origin; // the unit that the origin names is the one the cell came from: not part of what the cell waits for
-    if (origin.kind === 'script') delete origin.op; // the rank of the operation in the output of a script is not part of what the cell waits for
-    return canonicalJson({ s: cell.state, h: cell.hint, o: origin });
+    const script = origin.kind === 'script';
+    if (script) delete origin.op; // the rank of the operation in the output of a script is not part of what the cell waits for
+    return canonicalJson({ s: cell.state, r: cell.reason, o: origin, ...(script ? { h: cell.hint } : {}) });
   }
   return canonicalJson({ s: cell.state, v: cell.value });
 }

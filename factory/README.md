@@ -28,6 +28,8 @@ oqf factory validate <package>                                                  
 - `check` replays the plan and prints the report of Part 4 §11.2 (JSON), the rule of each failure, then `check: OK` or `check: FAILED`. With `--pdf` it reads the pages and the fields of the PDF (the HTML written next to it, with the same name, is read too); with `--plan` it checks a plan that was kept.
 - `validate` checks the package alone against the rules of §12 and prints one line for each violation, starting with the number of its rule; it also lists the warnings and the values of a table that have no row (`uncovered`).
 
+Nothing leaves the machine while a form is made: a request that the page of a document makes outside its folder is blocked, `pdf` shows it as an error and `check`, which loads the HTML of each document in Chrome, fails under rule F2 (without Chrome, a document that holds a script fails). Without the HTML of each document nothing is rendered: the report says `resources.rendered: false` and the verdict line says so. Gotenberg cannot cut the network and refuses a document that holds a script. A package that holds a symbolic link is refused before any file is read.
+
 ## The check
 
 `checkFactory({ order, pkg, request, plan?, pdf?, html?, limits?, validate?, planner? })` runs the nine steps of §11.1 and returns the report:
@@ -35,7 +37,7 @@ oqf factory validate <package>                                                  
 | Step | What | Report member |
 |---|---|---|
 | 1 | the order matches the tariff of the package (F11) and Part 2 §4 | `errors` |
-| 2 | the plan is recomputed from `(order, package, request)` and must be identical byte for byte (F9); each script is run twice | `plan` |
+| 2 | the plan is recomputed from `(order, package, request)` and its comparable form (§6.6) must equal that of the plan under check (F9); each script is run twice | `plan` |
 | 3 | every cell is rebuilt from its origin; a merged slot is rebuilt by recomputing the cell of each unit of the entry and applying the merge rule of the slot | `origins` |
 | 4 | every unit is served or listed in `unserved`; the quantities of a form add up | `coverage` |
 | 5 | signals: `todo`, `unserved`, `expr-null` (never fail the check) | `signals` |

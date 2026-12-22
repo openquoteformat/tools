@@ -23,7 +23,7 @@ test('the suite has valid cases and a case for each rule F1 to F14', () => {
 for (const name of dirs(path.join(ROOT, 'valid'))) {
   test(`valid/${name}: the replayed plan is the expected plan, byte for byte and by hash`, async () => {
     const dir = path.join(ROOT, 'valid', name);
-    const pkg = loadFactoryPackage(dir);
+    const pkg = loadFactoryPackage(path.join(dir, 'package'));
     const order = JSON.parse(read(dir, 'order.json'));
     const request = JSON.parse(read(dir, 'request.json'));
     const plan = planner.makePlan(order, pkg, request);
@@ -42,11 +42,11 @@ for (const name of dirs(path.join(ROOT, 'invalid'))) {
     const wanted = [expect.rule, ...(expect.also ?? [])];
     let found;
     if (expect.mode === 'validate') {
-      const r = await validateFactory(dir, { overflow: false });
+      const r = await validateFactory(path.join(dir, 'package'), { overflow: false });
       assert.equal(r.ok, false);
       found = new Set(r.violations.map((v) => v.rule));
     } else {
-      const pkg = loadFactoryPackage(dir);
+      const pkg = loadFactoryPackage(path.join(dir, 'package'));
       const order = JSON.parse(read(dir, 'order.json'));
       const request = JSON.parse(read(dir, 'request.json'));
       const given = fs.existsSync(path.join(dir, 'plan.json')) ? read(dir, 'plan.json') : undefined;

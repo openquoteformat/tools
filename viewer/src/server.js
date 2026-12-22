@@ -21,6 +21,9 @@ const TYPES = {
 const PAGES = { '/': () => INDEX_HTML, '/style.css': () => STYLE_CSS, '/app.js': () => readFileSync(join(PUBLIC, 'app.js'), 'utf8') };
 const PAGE_TYPES = { '/': TYPES['.html'], '/style.css': TYPES['.css'], '/app.js': TYPES['.js'] };
 const MAX_BODY = 1_000_000;
+// A file of a package comes from a third party. Opened on its own, an SVG is a document: it must run no script and load nothing, and it gets
+// an origin of its own (`sandbox`), never that of the viewer and of its API. An <img> of the page is not concerned.
+const MEDIA_PROTECTION = { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox", 'X-Content-Type-Options': 'nosniff' };
 
 /**
  * Create (not start) the viewer server.
@@ -129,7 +132,7 @@ export function createViewerServer(options) {
     if (!existsSync(file) || !statSync(file).isFile()) throw fail(404, 'no such file');
     const root = realpathSync(state.mediaRoot);
     if (!realpathSync(file).startsWith(root + sep)) throw fail(400, 'unsafe path');
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', ...MEDIA_PROTECTION });
     res.end(readFileSync(file));
   }
 

@@ -5,6 +5,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { FUNCTIONS } from './catalogue.js';
 import { paperFormat } from './short.js';
+import { currencyProblem } from './currency.js';
+import { insideFolder } from './sandbox.js';
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -77,14 +79,15 @@ export function rightsViolations(pkgDir, modelId) {
   const printDir = path.join(pkgDir, 'print'), manifest = readJson(path.join(printDir, 'manifest.json')), out = [];
   const model = (manifest.models ?? []).find((m) => m.id === modelId);
   if (!model) return out;
+  const ours = (f) => insideFolder(pkgDir, f); // nothing outside the package is read (validatePrint reports it under P2)
   const module = new Set(manifest.rights ?? []), own = new Set(model.rights ?? []);
   for (const r of own) if (!module.has(r)) out.push({ path: `print/manifest.json (models.${model.id}.rights)`, message: `the right "${r}" of the model is not among the rights of the module` });
   // folders where a name is looked for: the model, the models it extends, shared/ (§5.4); every file also has its language variants
   const modelDir = path.join(printDir, model.path), dirs = [modelDir], seen = new Set();
-  for (let f = path.join(modelDir, model.settings ?? 'settings.json'); f && fs.existsSync(f) && !seen.has(f); ) { seen.add(f); const ext = readJson(f).extends; f = ext ? path.join(printDir, ext) : null; if (f) dirs.push(path.dirname(f)); }
+  for (let f = path.join(modelDir, model.settings ?? 'settings.json'); f && fs.existsSync(f) && ours(f) && !seen.has(f); ) { seen.add(f); const ext = readJson(f).extends; f = ext ? path.join(printDir, ext) : null; if (f) dirs.push(path.dirname(f)); }
   dirs.push(path.join(printDir, 'shared'), printDir);
-  const variants = (abs) => { const rel = path.relative(printDir, abs), found = [abs]; const loc = path.join(printDir, 'locales'); if (fs.existsSync(loc)) for (const t of fs.readdirSync(loc)) found.push(path.join(loc, t, rel)); return found.filter((x) => fs.existsSync(x) && fs.statSync(x).isFile()); };
-  const layoutNames = new Set(dirs.flatMap((d) => (fs.existsSync(path.join(d, 'layouts')) ? fs.readdirSync(path.join(d, 'layouts')).filter((f) => f.endsWith('.liquid')).map((f) => f.replace(/\.liquid$/, '')) : [])));
+  const variants = (abs) => { const rel = path.relative(printDir, abs), found = [abs]; const loc = path.join(printDir, 'locales'); if (fs.existsSync(loc)) for (const t of fs.readdirSync(loc)) found.push(path.join(loc, t, rel)); return found.filter((x) => fs.existsSync(x) && ours(x) && fs.statSync(x).isFile()); };
+  const layoutNames = new Set(dirs.flatMap((d) => (fs.existsSync(path.join(d, 'layouts')) && ours(path.join(d, 'layouts')) ? fs.readdirSync(path.join(d, 'layouts')).filter((f) => f.endsWith('.liquid')).map((f) => f.replace(/\.liquid$/, '')) : [])));
   const todo = [...(model.template ? [path.join(modelDir, model.template)] : (Array.isArray(model.pages) ? model.pages : []).map((p) => path.join(modelDir, p)))], done = new Set();
   while (todo.length) {
     const abs = todo.pop();
@@ -110,12 +113,16 @@ export function validatePrint(pkgDir, { model } = {}) {
   const violations = [], v = (rule, p, message) => violations.push({ rule, path: p, message });
   const printDir = path.join(pkgDir, 'print'), pm = path.join(printDir, 'manifest.json');
   if (!fs.existsSync(pm)) return { violations: [{ rule: 'P3', path: 'print/manifest.json', message: 'the print module has no print/manifest.json' }], rules: ['P3'] };
+  // P2: nothing outside the package is read, whether a path or a symbolic link leads there
+  const ours = (file, named) => { if (insideFolder(pkgDir, file)) return true; if (!violations.some((x) => x.rule === 'P2' && x.path === named)) v('P2', named, 'leads outside the package: it is not read'); return false; };
+  if (!ours(pm, 'print/manifest.json')) return { violations, rules: ['P2'] };
   const manifest = readJson(pm), tariffFile = path.join(pkgDir, 'tariff.json'), tariff = fs.existsSync(tariffFile) ? readJson(tariffFile) : null;
   const pkgManifest = fs.existsSync(path.join(pkgDir, 'manifest.json')) ? readJson(path.join(pkgDir, 'manifest.json')) : { files: [] };
   const listed = new Map((pkgManifest.files ?? []).map((f) => [f.path, f.sha256.toLowerCase()]));
   // P3: every file of print/ is listed with its hash
   for (const f of walk(printDir)) {
     const rel = path.relative(pkgDir, f).split(path.sep).join('/');
+    if (!ours(f, rel)) continue;
     if (!listed.has(rel)) v('P3', rel, 'file of print/ not listed in `files` of the package manifest');
     else if (listed.get(rel) !== sha(f)) v('P3', rel, 'the hash of the file differs from the one in the package manifest');
   }
@@ -126,6 +133,7 @@ export function validatePrint(pkgDir, { model } = {}) {
     const rel = 'print/' + lib.path;
     if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(lib.path)) { v('P2', rel, 'a library is addressed from outside the package'); continue; }
     const file = path.join(pkgDir, rel);
+    if (!ours(file, rel)) continue;
     if (!fs.existsSync(file)) { v('P5', rel, 'library file missing'); continue; }
     if (listed.get(rel) !== String(lib.sha256).toLowerCase() || sha(file) !== String(lib.sha256).toLowerCase()) v('P5', rel, 'the hash of the library differs from the one of the package manifest');
   }
@@ -139,15 +147,16 @@ export function validatePrint(pkgDir, { model } = {}) {
     for (const t of [...(page.formats ?? []), ...Object.values(page.named ?? {})]) if (tokenOf(t) === null) v('P6', `models.${m.id}.page`, `"${t}" is not a paper token (§8.1)`);
     if (page.formats?.length) { const def = tokenOf(`${page.size ?? 'A4'} ${page.orientation ?? 'portrait'}`); if (!page.formats.map(tokenOf).includes(def)) v('P6', `models.${m.id}.page.formats`, `the default paper ${def} is not in formats [${page.formats.join(', ')}]`); }
     const seen = new Set(); let file = path.join(printDir, m.path ?? `models/${m.id}/`, m.settings ?? 'settings.json');
-    while (file && fs.existsSync(file)) {
+    while (file && fs.existsSync(file) && ours(file, `models.${m.id}`)) {
       if (seen.has(file)) { v('P6', `models.${m.id}`, 'loop in extends'); break; }
       seen.add(file); let s; try { s = readJson(file); } catch { break; }
       file = s.extends ? path.join(printDir, s.extends) : null;
       if (file && !fs.existsSync(file)) { v('P6', `models.${m.id}`, `extends "${s.extends}" does not exist in print/`); break; }
     }
   }
-  // P7: the module targets this tariff and this version
+  // P7: the module targets this tariff and this version, and the tariff is in euros
   if (tariff) {
+    if (currencyProblem(tariff)) v('P7', 'tariff.currency', currencyProblem(tariff));
     if (manifest.target?.tariff !== tariff.tariff?.id) v('P7', 'target.tariff', `target.tariff "${manifest.target?.tariff}" is not the tariff id "${tariff.tariff?.id}"`);
     else if (manifest.target.versions && !inRange(tariff.tariff.version, manifest.target.versions)) v('P7', 'target.versions', `tariff version ${tariff.tariff.version} is not in "${manifest.target.versions}"`);
     if (manifest.target?.sha256 && manifest.target.sha256.toLowerCase() !== sha(tariffFile)) v('P7', 'target.sha256', 'the hash of tariff.json differs from target.sha256');
@@ -159,6 +168,7 @@ export function validatePrint(pkgDir, { model } = {}) {
     const rel = path.relative(pkgDir, f).split(path.sep).join('/'), ext = path.extname(f);
     const base = rel.replace(/^print\/locales\/[^/]+\//, 'print/'); // a language variant belongs to the model of its base file
     if (others.some((d) => base.startsWith(d))) continue;
+    if (!ours(f, rel)) continue;
     if (rel.startsWith('print/libs/') || !['.liquid', '.md', '.css', '.json', '.html'].includes(ext) || rel === 'print/manifest.json' || rel === 'print/media.json') continue;
     const text = fs.readFileSync(f, 'utf8');
     for (const a of sourceAmounts(text)) v('P1', rel, `hand-written amount "${a}" outside a manual`);
@@ -172,7 +182,7 @@ export function validatePrint(pkgDir, { model } = {}) {
 }
 
 /**
- * The whole conformance check of a package folder: rules P1 to P8 on the sources, then P9 on the output of its default model
+ * The whole conformance check of a package folder: rules P1 to P8 on the sources, then P9 and P2 (what the pages ask for once run) on the output of its default model
  * (or of `model`), built in a temporary folder. @returns {Promise<{ violations: object[], rules: string[], unmarked: string[], manual: string[] }>}
  */
 export async function validatePackage(pkgDir, { model, language } = {}) {
@@ -184,9 +194,16 @@ export async function validatePackage(pkgDir, { model, language } = {}) {
       const b = await build({ package: pkgDir, model, out, language, rights: 'off' }); // P8 is reported by validatePrint
       unmarked = unmarkedAmounts(b.html); manual = [...b.html.matchAll(/<span class="oqf-manual"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1]).concat(documentedAmounts(b.html));
       for (const a of unmarked) r.violations.push({ rule: 'P9', path: path.basename(b.file), message: `amount "${a}" in the output outside a marked element or a manual` });
+      const { blockedByRendering } = await import('./check.js');
+      for (const part of b.parts) for (const x of await blockedByRendering(part.file)) r.violations.push({ rule: 'P2', path: path.basename(part.file), message: `blocked request (${x.type}): ${x.url}` });
+      const { readFieldSpecs } = await import('./fields.js'), { missingFieldRights } = await import('./fieldspec.js'); // fields written by hand too
+      const declared = readJson(path.join(pkgDir, 'print/manifest.json')).models?.find((m) => m.id === (model ?? b.settings._model?.id))?.rights;
+      const lacking = missingFieldRights(b.parts.flatMap((x) => readFieldSpecs(x.html)), declared);
+      if (lacking.length && !r.violations.some((x) => x.rule === 'P8')) r.violations.push({ rule: 'P8', path: path.basename(b.file), message: `form fields of the output need the rights ${lacking.join(', ')}, not declared by the model` });
       for (const e of b.report.errors ?? []) r.violations.push({ rule: 'errors', path: path.basename(b.file), message: String(e.message ?? JSON.stringify(e)) });
     } catch (e) { // a package that the reader refuses cannot be built: the rules already found say why (P3 for a file not listed), else the refusal is the finding
-      if (!r.violations.length) r.violations.push({ rule: 'package', path: pkgDir, message: String(e.errors?.map((x) => x.message).join('; ') || e.message) });
+      if (e.rule && !r.violations.some((x) => x.rule === e.rule)) r.violations.push({ rule: e.rule, path: pkgDir, message: e.message });
+      else if (!r.violations.length) r.violations.push({ rule: 'package', path: pkgDir, message: String(e.errors?.map((x) => x.message).join('; ') || e.message) });
     } finally { fs.rmSync(out, { recursive: true, force: true }); }
   }
   return { violations: r.violations, rules: [...new Set(r.violations.map((x) => x.rule))].sort(), unmarked, manual };

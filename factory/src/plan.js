@@ -9,30 +9,31 @@
 import { Decimal, checkOrder, evaluateExpression, effectiveDefinition, choiceValues, labelText } from '@openquoteformat/reader/browser';
 import { FactoryError } from './errors.js';
 import { canonicalJson, planHash } from './canonical.js';
-import { buildUnits, unitScope } from './units.js';
+import { buildUnits, unitScope, orderWithoutAmounts } from './units.js';
 import { selectUnits, selectAnnexes } from './select.js';
 import { orderCell, valueText } from './cells.js';
 import { buildEntries, groupEntries, slotsOfScope } from './entries.js';
 import { paginate } from './paginate.js';
 import { findRow } from './tables.js';
-import { checkManifestShape } from './shape.js';
+import { checkManifestShape, paperOf } from './shape.js';
 
 /** Step 1: the order is for the package (rule F11), then it passes Part 2 section 4. Nothing is corrected: a refused order stops the planning. */
-function verifyOrder(order, pkg) {
+function verifyOrder(order, pkg, onNote) {
   const head = pkg.tariff.document.tariff;
   const o = order?.tariff ?? {};
   if (o.id !== head.id) throw new FactoryError('tariff-mismatch', `the order is for tariff '${o.id}', the package carries '${head.id}'`, { rule: 'F11' });
   if (o.version !== head.version) throw new FactoryError('tariff-mismatch', `the order is for version '${o.version}' of the tariff, the package carries '${head.version}'`, { rule: 'F11' });
-  if (o.sha256 && pkg.tariffSha256 && String(o.sha256).toLowerCase() !== String(pkg.tariffSha256).toLowerCase()) {
-    throw new FactoryError('tariff-mismatch', `the hash of the tariff in the order (${o.sha256}) is not the hash of the package (${pkg.tariffSha256})`, { rule: 'F11' });
-  }
   checkManifestShape(pkg.factory.manifest, head.version); // rule F4: reserved names, perPage, serves/follows, template/design, target.versions
   const target = pkg.factory.manifest.target ?? {};
   if (target.tariff !== head.id) throw new FactoryError('tariff-mismatch', `the factory module targets tariff '${target.tariff}', the package carries '${head.id}'`, { rule: 'F4' });
-  if (target.sha256 && pkg.tariffSha256 && target.sha256.toLowerCase() !== pkg.tariffSha256.toLowerCase()) {
-    throw new FactoryError('tariff-mismatch', 'the factory module targets another hash of the tariff than the package carries', { rule: 'F4' });
+  if (target.sha256 && pkg.tariffJsonSha256 && target.sha256.toLowerCase() !== pkg.tariffJsonSha256.toLowerCase()) {
+    throw new FactoryError('tariff-mismatch', 'target.sha256 of the factory module is not the hash of the tariff.json that the package carries', { rule: 'F4' });
   }
-  const checked = checkOrder(pkg.tariff, order, { sha256: pkg.tariffSha256 });
+  // the hashes: `contentSha256` of the order decides when it has one, as `checkOrder` says (F11)
+  const checked = checkOrder(pkg.tariff, order, { sha256: pkg.tariffSha256, contentSha256: pkg.contentSha256 });
+  const hash = checked.issues.find((i) => i.path === 'tariff.sha256' || i.path === 'tariff.contentSha256');
+  if (hash) throw new FactoryError('tariff-mismatch', `the order was made for other bytes of the tariff than the package carries: ${hash.path}: ${hash.message}`, { rule: 'F11' });
+  for (const note of checked.notes) onNote?.(note);
   if (!checked.ok) throw new FactoryError('order-refused', `the order is refused by Part 2 section 4 (${checked.issues.length} issue(s), first: ${checked.issues[0].path}: ${checked.issues[0].message})`, { issues: checked.issues });
 }
 
@@ -51,10 +52,10 @@ function normaliseRequest(request, manifest) {
   return out;
 }
 
-/** The paper token of a form: its `page`, the `paper` of its design, the `page` of the module, A4 portrait (section 3.5). */
+/** The paper token of a form (Part 3 section 8.1). */
 function paperToken(formDef, design, manifest) {
-  const p = formDef.page ?? design?.paper ?? manifest.page ?? {};
-  return `${p.size ?? 'A4'}-${p.orientation ?? 'portrait'}`;
+  const p = paperOf(formDef, design, manifest);
+  return `${p.size}-${p.orientation}`;
 }
 
 /** The forms in the order of the plan: the order of the manifest, an annex right after the form it follows. */
@@ -73,7 +74,8 @@ function planOrder(forms) {
  * @param {object} order an order document (Part 2)
  * @param {object} pkg a package read by `loadFactoryPackage` (or built by hand): `{ tariff, tariffSha256?, factory: { manifest, forms, tables, scripts } }`
  * @param {{ locale?: string, generatedOn?: string, documents?: 'one'|'per-form' }} [request]
- * @param {{ runScript?: Function, applyOps?: Function }} [options]
+ * @param {{ runScript?: Function, applyOps?: Function, onNote?: (note: { path: string, message: string }) => void }} [options]
+ *   onNote: an information of the check of the order that does not refuse it (the package changed, not what computes).
  *   runScript(script, input, api) -> { ops, log?, error? }: runs a script of the package (section 7). None by default: makePlan is synchronous and knows no interpreter (`createPlanner` of `planner.js` injects the QuickJS sandbox).
  *   applyOps(draft, ops, script, context) -> { rejected: [{ op, reason }], plan? }: applies the operations to the draft plan (in place), checking rights and scope.
  *   `ops.js` is the one to use. Giving runScript without applyOps is an error.
@@ -85,12 +87,12 @@ function planOrder(forms) {
  * @throws {FactoryError} F11 and Part 2 section 4 (before anything is planned), a bad request, a broken package
  */
 export function makePlan(order, pkg, request = {}, options = {}) {
-  const { runScript, applyOps } = options;
+  const { runScript, applyOps, onNote } = options;
   if (runScript && typeof applyOps !== 'function') throw new TypeError('makePlan: options.applyOps is required with options.runScript');
   const manifest = pkg.factory.manifest;
 
   // 1 --- verify
-  verifyOrder(order, pkg);
+  verifyOrder(order, pkg, onNote);
   const req = normaliseRequest(request, manifest);
   const head = pkg.tariff.document.tariff;
 
@@ -127,7 +129,7 @@ export function makePlan(order, pkg, request = {}, options = {}) {
     role: s.role,
     ...(s.form !== undefined ? { form: s.form } : {}),
     request: structuredClone(req),
-    ...(rightsOf(s).includes('order.read') ? { order: structuredClone(order) } : {}),
+    ...(rightsOf(s).includes('order.read') ? { order: orderWithoutAmounts(order) } : {}),
     units: units.map((u) => ({ path: u.path, product: u.product, range: u.range, line: u.line, mark: u.mark, quantity: u.quantity, ...(u.parent !== null ? { parent: u.parent } : {}), values: { ...u.values }, visible: { ...u.visible } })),
     ...(rightsOf(s).includes('tariff.read') ? { tariff: tariffView(pkg.tariff, req.locale) } : {}),
     plan: structuredClone(draft),

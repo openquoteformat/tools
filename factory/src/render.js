@@ -13,7 +13,10 @@ import { canonicalJson, planHash } from './canonical.js';
 import { createView, registerTags } from './tags.js';
 import { layoutPage, checkDesign, marginMm, MM_PER_PT, DEFAULTS } from './design.js';
 import { PRICE_FUNCTIONS, UNUSED_SLOT } from './names.js';
+import { paperOf } from './shape.js';
+import { orderWithoutAmounts } from './units.js';
 import { staticRules } from './rules.js';
+import { listedFiles, normalizePath } from './package.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** The style sheets of the renderer: the base of the print module, then this module's. */
@@ -53,8 +56,8 @@ function prepareForm(plan, pkg, formPlan, view, measure) {
   if (!def || !files) throw new FactoryError('render', `the plan has a form '${formPlan.form}' that the package does not have`);
   const rights = def.rights ?? manifest.rights ?? [];
   if (!rights.includes('forms.fill')) throw new FactoryError('render', `the form '${formPlan.form}' does not declare the right forms.fill, so it cannot write fields (rule F7)`, { rule: 'F7' });
-  const p = def.page ?? files.design?.paper ?? manifest.page ?? {};
-  const sheet = paperFormat(`${p.size ?? 'A4'} ${p.orientation ?? 'portrait'}`);
+  const p = paperOf(def, files.design, manifest);
+  const sheet = paperFormat(`${p.size} ${p.orientation}`);
   const margin = marginMm(p.margin);
   const paper = { w: sheet.w, h: sheet.h, margin, css: sheet.css };
   const prep = { def, files, paper, rights: new Set(rights), perPage: def.entries?.perPage, usable: { w: r3(sheet.w - margin[1] - margin[3]), h: r3(sheet.h - margin[0] - margin[2]) } };
@@ -70,22 +73,22 @@ function prepareForm(plan, pkg, formPlan, view, measure) {
 }
 
 /** Reads `factory/data/*.json` as `data.<name>` (Part 3 section 5.5). */
-function readData(pkg) {
+function readData(pkg, listed) {
   const dir = path.join(pkg.dir, 'factory', 'data'), data = {};
   if (!fs.existsSync(dir)) return data;
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) data[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && listed.has(`factory/data/${x}`)).sort()) data[f.replace(/\.json$/, '')] = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   return data;
 }
 
 /** The CSS of the theme of a form: the `--oqf-*` variables of its settings, and its own style sheets. */
-function formCss(pkg, def, files) {
+function formCss(pkg, def, files, listed) {
   const out = [];
   const vars = Object.entries(files.settings?.theme ?? {}).filter(([k]) => /^--[\w-]+$/.test(k)).map(([k, v]) => `${k}: ${String(v).replace(/[;{}]/g, '')};`);
   if (vars.length) out.push(`.oqf-page[data-form="${def.id}"] { ${vars.join(' ')} }`);
   const dir = path.join(pkg.dir, 'factory', def.path);
   for (const rel of [...(files.settings?.css ?? []), ...(fs.existsSync(path.join(dir, 'style.css')) ? ['style.css'] : [])]) {
     const f = path.join(dir, insidePackage(rel, `form '${def.id}' style`));
-    if (fs.existsSync(f)) out.push(fs.readFileSync(f, 'utf8'));
+    if (listed.has(normalizePath(path.posix.join('factory', def.path, rel))) && fs.existsSync(f)) out.push(fs.readFileSync(f, 'utf8'));
   }
   return out.join('\n');
 }
@@ -131,7 +134,8 @@ function usesCss(pkg, uses, out, errors) {
  *   from the plan. A document with errors is written anyway (the errors are red on the page); a program that checks (section 11) fails on them.
  */
 export async function renderPlan(plan, pkg, options = {}) {
-  const { out, engine = 'chrome', gotenberg, attachPlan = true, fontSize = DEFAULTS.fontSize, order = null } = options;
+  const { out, engine = 'chrome', gotenberg, attachPlan = true, fontSize = DEFAULTS.fontSize } = options;
+  const order = options.order ? orderWithoutAmounts(options.order) : null; // a template gets no amount of the order (section 7.2)
   if (!out) throw new FactoryError('render', 'renderPlan needs `out`, the folder to write');
   // Part 4 section 3.6: a renderer refuses a template that uses a function without its right (F7) or that writes an amount (F10), before drawing anything.
   // The static rules of the validator are reused, not copied.
@@ -143,7 +147,10 @@ export async function renderPlan(plan, pkg, options = {}) {
   const font = await fontDoc.embedFont(StandardFonts.Helvetica); // the font of the PDF fields: what it cannot draw is refused before it is written
   const badChar = (text) => { try { assertEncodable(text, font); return null; } catch (e) { return String(e.message).replace(/^glyph-missing: /, ''); } };
   const measure = (text, pt) => { try { return font.widthOfTextAtSize(text, pt) * MM_PER_PT; } catch { return 0; } };
-  const data = readData(pkg);
+  const listed = listedFiles(pkg.manifest); // nothing else of the package is read
+  const factoryDir = path.resolve(pkg.dir, 'factory') + path.sep;
+  const listedAt = (file) => listed.has(`factory/${path.resolve(file).slice(factoryDir.length).split(path.sep).join('/')}`);
+  const data = readData(pkg, listed);
   const uses = usesPrint(pkg); // the files of print/ the forms may read
   const usesDirs = [...new Set(uses.rels.filter((r) => r.endsWith('.liquid')).map((r) => path.dirname(uses.abs(r))))];
   const all = [], documents = [];
@@ -159,7 +166,7 @@ export async function renderPlan(plan, pkg, options = {}) {
       const fromPrint = rel.startsWith('print/');
       if (fromPrint && !uses.set.has(rel.slice(6))) throw new OqfError('uses-print-unlisted', `the image '${rel}' is not in uses.print (Part 4 section 2.4)`);
       const src = fromPrint ? uses.abs(rel.slice(6)) : path.join(pkg.dir, 'factory', rel);
-      if (!fs.existsSync(src) || !fs.statSync(src).isFile()) throw new OqfError('image-missing', `the image '${rel}' is not in ${fromPrint ? 'print/' : 'factory/'}`);
+      if ((!fromPrint && !listedAt(src)) || !fs.existsSync(src) || !fs.statSync(src).isFile()) throw new OqfError('image-missing', `the image '${rel}' is not in ${fromPrint ? 'print/' : 'factory/'}`);
       if (!copied.has(rel)) {
         const name = rel.replace(/^images\//, '').replace(/[\\/]/g, '-');
         fs.copyFileSync(src, path.join(out, 'images', name));
@@ -170,7 +177,7 @@ export async function renderPlan(plan, pkg, options = {}) {
     // template lookup (section 2.4): the folder of the form, then factory/shared/, then the folders of the .liquid files of uses.print; set again for each form,
     // so a partial of one form never shadows a partial of the same name in another form of the document. Of print/, only the listed files are readable.
     const lookupDirs = (def) => [path.join(pkg.dir, 'factory', def.path), path.join(pkg.dir, 'factory', 'shared'), ...usesDirs].filter((d) => fs.existsSync(d));
-    const readable = (p) => { const a = path.resolve(p); return !a.startsWith(uses.printDir) || uses.files.has(a); };
+    const readable = (p) => { const a = path.resolve(p); return a.startsWith(factoryDir) ? listedAt(a) : !a.startsWith(uses.printDir) || uses.files.has(a); };
     // `file` is inside `root` when it is `root` itself or below `root + separator` (a bare prefix would let forms/a reach forms/ab); LiquidJS calls `containsSync` for the synchronous render
     const contains = (root, file) => { const r = path.resolve(root), f = path.resolve(file); return f === r || f.startsWith(r + path.sep); };
     const guardedFs = {
@@ -201,7 +208,7 @@ export async function renderPlan(plan, pkg, options = {}) {
     for (const f of forms) {
       const prep = preps.get(f.form);
       atPage.push(`@page ${pageName(f.form)} { size: ${prep.paper.css}; margin: ${prep.paper.margin.map((m) => `${r3(m)}mm`).join(' ')}; }`);
-      const extra = formCss(pkg, prep.def, prep.files);
+      const extra = formCss(pkg, prep.def, prep.files, listed);
       // what this form's templates see (Part 3 section 5.5 with Part 4 sections 3.6 and 8.1): never `market`, `tax` or `report` (they carry amounts); `tariff` only with tariff.read
       const st = prep.files.settings ?? {};
       liquid.options.root = liquid.options.partials = liquid.options.layouts = lookupDirs(prep.def);
@@ -238,7 +245,14 @@ export async function renderPlan(plan, pkg, options = {}) {
     const html = `<!doctype html>\n<html lang="${esc(locale)}"><head><meta charset="utf-8"><title>${title}</title><style>\n${css.join('\n')}\n${atPage.join('\n')}\n</style></head><body>\n${pages.join('\n')}\n</body></html>\n`;
     const htmlFile = path.join(out, `${docEntry.id}.html`), pdfFile = path.join(out, `${docEntry.id}.pdf`), raw = path.join(out, `.${docEntry.id}.raw.pdf`);
     fs.writeFileSync(htmlFile, html);
-    await renderPdf(htmlFile, raw, { engine, gotenberg });
+    // the network is cut while the engine renders: what the page asked for and did not get is a visible error (rule F2)
+    let blocked;
+    try { ({ blocked } = await renderPdf(htmlFile, raw, { engine, gotenberg })); } catch (e) {
+      // Gotenberg cannot cut the network and refuses the document (`P2` of the print module); a page that waits for a blocked request never gets ready
+      if (e.rule === 'P2' || e.blocked?.length) throw new FactoryError('render', `${docEntry.id}: ${e.message}`, { rule: 'F2' });
+      throw e;
+    }
+    for (const { url, type } of blocked) errors.push({ function: 'render', code: 'network-blocked', rule: 'F2', url, message: `${docEntry.id}: the page asked for ${url} (${type}), which is not a file of the document; the request was blocked (rule F2)` });
     const done = await processFields(raw, pdfFile, htmlFile, { fontSize, plain: true });
     fs.rmSync(raw, { force: true });
 

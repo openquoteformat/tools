@@ -65,7 +65,7 @@ test('order: quote stage, blocked item, wrong tariff version, duplicate line are
 
 test('order: a hash that does not match the tariff bytes is refused', { skip }, () => {
   const { tariff, order } = load();
-  const res = checkOrder(tariff, order, { sha256: '0'.repeat(64) });
+  const res = checkOrder(tariff, { ...order, tariff: { ...order.tariff, sha256: 'f'.repeat(64) } }, { sha256: '0'.repeat(64) });
   assert.ok(res.issues.some((i) => i.path === 'tariff.sha256'));
 });
 

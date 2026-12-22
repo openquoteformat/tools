@@ -1,6 +1,7 @@
 // Evaluation of a configuration (section 11): passes, property state, components, messages,
 // price lines and the result (section 12).
 
+import { isTooDeep, LIMITS, noOverflow } from './limits.js';
 import {
   asTariff,
   choiceValues,
@@ -75,12 +76,13 @@ function valueKey(v) {
 export function evaluate(tariffLike, input, options = {}) {
   const base = asTariff(tariffLike);
   assertEvaluable(base, input);
-  return evaluateIn(base.withCatalogues(options.catalogues ?? []), input, null, options); // the checks above ran on the tariff alone: texts never change them
+  return noOverflow(() => evaluateIn(base.withCatalogues(options.catalogues ?? []), input, null, options), (m) => new EvaluationError(m)); // the checks above ran on the tariff alone: texts never change them
 }
 
 /** The checks that come first in every evaluation: the tariff is valid (section 15) and the input names a product. Shared with the compiled mode. */
 export function assertEvaluable(base, input) {
   assertValidTariff(base);
+  if (isTooDeep(input)) throw new EvaluationError(`the input is over the limit of ${LIMITS.depth} levels of nested values`);
   if (!isObj(input) || typeof input.product !== 'string') throw new EvaluationError("input needs a 'product'");
 }
 
@@ -161,6 +163,7 @@ export function evaluateItemIn(tariff, input, engine, options = {}) {
     result: {
       oqf: doc.oqf,
       tariff: { id: doc.tariff.id, version: doc.tariff.version },
+      ...(doc.oqf === '0.3' ? { currency: doc.tariff.currency } : {}), // a 0.3 result says its currency (section 12)
       ...(ctx.market !== null ? { market: ctx.market } : {}),
       ...item.result,
     },

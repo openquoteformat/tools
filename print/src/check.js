@@ -7,6 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { open } from './node.js';
+import { blockedRequests, findChrome } from './pdf.js';
+import { pageScripts } from './sandbox.js';
+import { currencyProblem } from './currency.js';
 import { paperFormat } from './short.js';
 import { unmarkedAmounts, documentedAmounts, validatePrint } from './validate.js';
 
@@ -69,6 +72,15 @@ export function remoteResources(html) {
   for (const m of h.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/gi)) if (remote(m[2])) out.push(m[2]);
   for (const m of h.matchAll(/@import\s+(?:url\()?\s*["']?([^"')\s;]+)/gi)) if (remote(m[1])) out.push(m[1]);
   return [...new Set(out)];
+}
+/**
+ * What the document really asks for, once its scripts have run (§2.3, rule P2): it is loaded in Chrome, which refuses everything outside it.
+ * Without Chrome nothing can be observed, so a document that holds a script fails.
+ */
+export async function blockedByRendering(htmlFile) {
+  if (findChrome()) return (await blockedRequests(htmlFile)).map((b) => ({ rule: 'P2', ...b }));
+  const scripts = pageScripts(fs.readFileSync(htmlFile, 'utf8'));
+  return scripts.length ? [{ rule: 'P2', url: '', type: `not verified: the document holds ${scripts[0]} and Chrome was not found` }] : [];
 }
 /** Raw identifiers of the tariff (an id with `_` or `-`: a property, a value, a product) that appear in the visible text where a label should be. */
 export function rawIdentifiers(html, T) {
@@ -137,7 +149,9 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   if (texts) for (const m of report.manual) { const needle = m.text.replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim(), i = texts.findIndex((t) => t.includes(needle)); if (i >= 0) m.page = i + 1; }
   // 6. raw identifiers of the tariff in the visible text, and anything loaded from outside the package (§2.3)
   report.raw_ids = rawIdentifiers(html, T);
-  report.resources = { remote: remoteResources(html) };
+  const blocked = await blockedByRendering(htmlFile); // their addresses are also listed in resources.remote (§2.3)
+  const written = remoteResources(html), same = new Set(written.map((u) => { try { return new URL(u, 'file:///').href; } catch { return u; } })); // as Chrome writes them
+  report.resources = { remote: [...new Set([...written, ...blocked.map((b) => b.url).filter((u) => u && !same.has(u))])], blocked };
   // 5. hashes (rules P3, P5) when the package is a folder with a print module
   if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() && fs.existsSync(path.join(pkgPath, 'print', 'manifest.json'))) {
     const v = validatePrint(path.resolve(pkgPath)), bad = v.violations.filter((x) => x.rule === 'P3' || x.rule === 'P5');
@@ -145,8 +159,9 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   }
   // 6. visible errors (§5.6) and images
   report.errors = [...html.matchAll(/data-oqf-error="([^"]*)"/g)].map((m) => m[1]);
+  if (currencyProblem(api.pkg.document)) report.errors.push('currency-not-eur'); // rule P7: whatever made this document
   report.images = { placed: (html.match(/<img\b/g) ?? []).length, distinct: new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]*)"/g)].map((m) => m[1])).size, missing: (html.match(/class="[^"]*oqf-image--missing/g) ?? []).length };
-  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.pages.mismatch.length && !report.raw_ids.length;
+  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.resources.blocked.length && !report.pages.mismatch.length && !report.raw_ids.length;
   fs.writeFileSync(path.join(path.dirname(htmlFile), 'check.json'), JSON.stringify(report, null, 1));
   return { ok: report.ok, report };
 }

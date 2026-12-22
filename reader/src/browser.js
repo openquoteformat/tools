@@ -9,6 +9,7 @@
 import { loadTariffObject } from './definition.js';
 
 export { LoadError, Tariff } from './definition.js';
+export { LIMITS } from './limits.js'; // Part 0, section 8
 export { Decimal } from './decimal.js';
 export { EvaluationError } from './evaluate.js';
 export { compareExpect } from './conformance.js';
@@ -20,7 +21,8 @@ export { validateConditions, prepareRestrictions } from './restrictions.js'; // 
 export { validateAgreement, matchCodes, codeDigest, normalizeCode } from './agreements.js';
 export { runCases } from './conformance.js';
 export { parseBenchTable, runBench } from './bench.js';
-export { checkOrder, compareResults, compareBasket } from './order.js';
+export { checkOrder, compareResults, compareBasket, orderItem, OrderError } from './order.js';
+export { OQF_VERSIONS } from './definition.js';
 export { describe } from './describe.js';
 export { effectiveDefinition, choiceValues, labelText, labelResolved } from './definition.js';
 export { tagProblem, isLocaleTag, countryProblem, fallbackChain, truncateTag, Catalogues } from './i18n.js';

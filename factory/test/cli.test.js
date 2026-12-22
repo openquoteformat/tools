@@ -58,7 +58,7 @@ test('pdf then check: the PDF and its HTML are written, the check replays the pl
   const f = await go(['check', PKG, orderFile, '--generated-on', '2026-12-18', '--plan', edited]);
   assert.equal(f.code, 3);
   assert.match(f.out, /^F9 /m);
-  assert.match(f.out, /check: FAILED$/);
+  assert.match(f.out, /check: FAILED \(network not checked by rendering[^\n]*\)$/);
 });
 
 test('pdf --no-plan leaves the plan out of the PDF; a usage error is exit 1', async () => {

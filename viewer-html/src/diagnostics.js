@@ -3,6 +3,11 @@
 //   { severity: 'error' | 'warning', blocking, file, path, rule, title, message, explanation, snippet, location: { line, column, excerpt } }
 // `blocking`: the tariff cannot be used until it is fixed.
 
+import { parseJson } from '../../reader/src/definition.js';
+import { LIMITS } from '../../reader/src/limits.js';
+
+const STRICT_JSON = 'This JSON is refused by the format: an object has no two members with the same name, and there are limits of size and depth. Every program must read the same values from a package.';
+
 // ---- JSON syntax: find the position of the first error ourselves (the messages of JSON.parse differ in each browser) ----
 
 const WS = ' \t\n\r';
@@ -32,7 +37,7 @@ export function findJsonError(text) {
     i += m[0].length;
   };
   const value = (depth) => {
-    if (depth > 200) fail('Nested too deeply');
+    if (depth > LIMITS.depth) fail('Nested too deeply'); // Part 0, section 8; this scanner is recursive
     skip();
     const c = text[i];
     if (c === undefined) fail('Unexpected end of the file: a value is missing');
@@ -200,22 +205,25 @@ export function groupProblems(problems) {
  * @param {Map<string, Uint8Array>} files
  * @returns {{ problems: object[], docs: Map<string, object> }} `docs`: the files that parse
  */
-export function diagnoseFiles(files) {
+export function diagnoseFiles(files, unlisted = new Set()) {
   const problems = [];
   const docs = new Map();
-  const td = new TextDecoder();
+  const td = new TextDecoder('utf-8', { ignoreBOM: true }); // the mark stays, for parseJson to refuse it
   for (const [file, bytes] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
     if (!file.endsWith('.json')) continue;
-    const text = td.decode(bytes);
+    const text = td.decode(bytes).replace(/^\uFEFF/, '');
     // tariff, manifest, included and translation files are needed; a case file or another JSON file only warns
     const needed = file === 'tariff.json' || file === 'manifest.json' || !/^conformance\//.test(file);
     const p = syntaxProblem(file, text, needed ? 'error' : 'warning');
     if (p) { problems.push(p); continue; }
-    try { docs.set(file, JSON.parse(text)); } catch { /* findJsonError agreed it is valid; nothing to add */ }
+    // valid JSON that the reference reader refuses: duplicate members, the limits, a byte order mark
+    try { docs.set(file, parseJson(td.decode(bytes), file)); } catch (e) {
+      problems.push({ severity: needed ? 'error' : 'warning', blocking: needed, file, path: e.errors?.[0]?.path ?? '', rule: 'Part 0, §8', title: 'Invalid JSON', message: e.message.replace(`${file}: `, ''), explanation: STRICT_JSON, snippet: null, location: null });
+    }
   }
   if (!files.has('tariff.json')) problems.push({ severity: 'error', blocking: true, file: 'tariff.json', path: '', rule: '§1.1', title: 'No tariff.json', message: 'The package has no tariff.json at its root.', explanation: 'A tariff is a tariff.json (alone, or at the root of a package folder or zip). Open the folder that contains it, or drop the file itself.', snippet: null, location: null });
   const root = docs.get('tariff.json');
-  const need = (rel, why, severity = 'error') => { if (typeof rel === 'string' && !files.has(rel)) problems.push({ severity, blocking: severity === 'error', file: rel, path: '', rule: '§1', title: 'File missing', message: `${rel} is missing: ${why}.`, explanation: `The package should contain ${rel} at that exact path (paths are relative to the package root, with /).`, snippet: null, location: null }); };
+  const need = (rel, why, severity = 'error') => { if (typeof rel === 'string' && !files.has(rel)) problems.push({ severity, blocking: severity === 'error', file: rel, path: '', rule: '§1', title: 'File missing', message: unlisted.has(rel) ? `${rel} is not listed in manifest.json, it is not read: ${why}.` : `${rel} is missing: ${why}.`, explanation: `The package should contain ${rel} at that exact path (paths are relative to the package root, with /).`, snippet: null, location: null }); };
   for (const rel of Array.isArray(root?.include) ? root.include : []) need(rel, 'tariff.json lists it in "include"');
   for (const [tag, rel] of Object.entries(root?.tariff?.translations ?? {})) need(rel, `tariff.translations declares it for ${tag}`);
   const manifest = docs.get('manifest.json');

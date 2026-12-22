@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { Liquid } from 'liquidjs';
 import { install, createPages, templateData } from './print.js';
+import { insideFolder } from './sandbox.js';
 
 const require = createRequire(import.meta.url);
 let markdownIt = null; try { markdownIt = require('markdown-it'); } catch { /* Markdown pages unavailable */ }
@@ -35,7 +36,7 @@ export async function open(packageDir, options = {}) {
   const liquid = new Liquid({ renderLimit: 30000, memoryLimit: 2.5e8, parseLimit: 2e7, ...(options.liquid ?? {}) }); // no automatic escaping: our functions escape themselves. Limits of §5.1: 30 s of rendering, 250 MB, 20 M characters of template
   // a file named in a template (image, img) that exists in the package folder is addressed as images/<name> (`oqf print build` also copies it)
   const baseDir = fs.existsSync(packageDir) && fs.statSync(packageDir).isDirectory() ? packageDir : path.dirname(packageDir);
-  const localImage = options.localImage ?? ((name) => (fs.existsSync(path.join(baseDir, name)) && fs.statSync(path.join(baseDir, name)).isFile() ? 'images/' + path.basename(name) : null));
+  const localImage = options.localImage ?? ((name) => (fs.existsSync(path.join(baseDir, name)) && insideFolder(baseDir, path.join(baseDir, name)) && fs.statSync(path.join(baseDir, name)).isFile() ? 'images/' + path.basename(name) : null));
   const api = install(liquid, pkg, { qrcode: qrLib, ...options, localImage, packages: others, reader });
   api.liquid = liquid;
   liquid.options.globals = { ...(liquid.options.globals ?? {}), tariff: templateData(api) };

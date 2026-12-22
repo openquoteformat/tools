@@ -1,5 +1,7 @@
 // Opening a tariff from an https URL: a tariff.json (with the files it names, fetched beside it) or a package .zip.
 // `fetchImpl` is injected so the logic can be tested.
+import { parseJson } from '../../reader/src/definition.js';
+import { pathProblem } from '../../reader/src/package-rules.js';
 import { readZip } from './zip.js';
 
 const enc = new TextEncoder();
@@ -39,7 +41,7 @@ export async function loadFromUrl(address, fetchImpl, pageBase = 'https://exampl
   }
   const files = new Map([['tariff.json', bytes]]);
   let doc;
-  try { doc = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { throw new UrlError(`${url.href} is not JSON (${e.message}).`); }
+  try { doc = parseJson(new TextDecoder().decode(bytes), url.href); } catch (e) { throw new UrlError(`${e.message}.`); }
   const dir = new URL('.', url).href;
   const sibling = async (rel, optional) => {
     try {
@@ -49,9 +51,19 @@ export async function loadFromUrl(address, fetchImpl, pageBase = 'https://exampl
     } catch (e) { if (!optional) throw e instanceof UrlError ? e : new UrlError(`Could not read ${rel} beside the tariff.`); }
   };
   // the files the tariff names: included files and translation catalogues; the conformance cases are optional
-  const wanted = [...(Array.isArray(doc?.include) ? doc.include : []), ...Object.values(doc?.tariff?.translations ?? {})].filter((p) => typeof p === 'string' && !p.includes('..') && !p.startsWith('/'));
+  const wanted = [...(Array.isArray(doc?.include) ? doc.include : []), ...Object.values(doc?.tariff?.translations ?? {})].filter((p) => !pathProblem(p) && !p.includes(':'));
   await Promise.all([...wanted.map((p) => sibling(p, false)), sibling('cases.json', true), sibling('conformance/cases.json', true)]);
   return { files, base: dir };
+}
+
+/**
+ * The address of a media file of a tariff opened from `base` (the folder URL of its tariff.json), or null. A media path is relative to the
+ * package: one that names another address (`https://…`, `//host`, backslashes, `..`) is never requested, so a received tariff calls nobody.
+ */
+export function mediaAddress(path, base) {
+  let u;
+  try { u = new URL(path, base); } catch { return null; }
+  return u.href.startsWith(base) ? u.href : null;
 }
 
 export { enc };

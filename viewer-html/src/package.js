@@ -2,17 +2,22 @@
 // Pure: no DOM. A "file set" is a Map of path (with `/`) to Uint8Array.
 
 import { loadTariff, LoadError } from '../../reader/src/browser.js';
+import { parseJson } from '../../reader/src/definition.js';
+import { entryProblem, folderDepthProblem, isSystemFile, manifestProblems, moduleProblems, normalizePath, pathProblem, sizeProblem } from '../../reader/src/package-rules.js';
 import { diagnoseFiles } from './diagnostics.js';
 
 const dec = new TextDecoder('utf-8');
 const text = (b) => dec.decode(b);
 
+/** The folder of the package in a file set: that of the shallowest tariff.json ('' at the root, or without tariff.json). */
+function rootOf(files) {
+  const tariffs = [...files.keys()].filter((p) => !isSystemFile(p) && (p === 'tariff.json' || p.endsWith('/tariff.json'))); // a system folder is never the package
+  return tariffs.length ? tariffs.sort((a, b) => a.length - b.length)[0].slice(0, -'tariff.json'.length) : '';
+}
+
 /** Drop the folder name every file of a dropped folder or a zip may share (`my-tariff/tariff.json`). */
 export function stripRoot(files) {
-  const paths = [...files.keys()];
-  const tariffs = paths.filter((p) => p === 'tariff.json' || p.endsWith('/tariff.json'));
-  if (!tariffs.length) return files;
-  const root = tariffs.sort((a, b) => a.length - b.length)[0].slice(0, -'tariff.json'.length); // the shallowest tariff.json
+  const root = rootOf(files);
   if (!root) return files;
   const out = new Map();
   for (const [p, b] of files) if (p.startsWith(root)) out.set(p.slice(root.length), b);
@@ -30,6 +35,75 @@ async function sha256(bytes) {
   } catch { return null; }
 }
 
+/** What is refused before any file is parsed: paths that leave the package, and the limits of Part 0, section 8. */
+function fileSetProblems(files, stripped) {
+  const problems = [];
+  let bytes = 0;
+  for (const [path, b] of files) {
+    bytes += b.length;
+    const problem = entryProblem(path);
+    if (problem) problems.push({ path, message: problem });
+  }
+  const size = sizeProblem(files.size, bytes);
+  if (size) problems.push({ path: '', message: size });
+  for (const path of stripped.keys()) {
+    const deep = folderDepthProblem(path);
+    if (deep) { problems.push({ path, message: deep }); break; }
+  }
+  return problems;
+}
+
+/** The files the manifest lists, or null for a file set that is not a package. A manifest that cannot be read lists nothing. */
+function listedFiles(files) {
+  if (!files.has('manifest.json')) return null;
+  let manifest = null;
+  try { manifest = parseJson(text(files.get('manifest.json')), 'manifest.json'); } catch { /* the diagnostics say why */ }
+  return new Set((Array.isArray(manifest?.files) ? manifest.files : []).filter((f) => typeof f?.path === 'string').map((f) => normalizePath(f.path)));
+}
+
+/**
+ * The files that may be read, chosen here and nowhere else: never a file a system adds, and in a package only the manifest and
+ * what it lists (Part 1, section 1.1), in every version and also for a folder being written.
+ */
+function readableFiles(files) {
+  const listed = listedFiles(files);
+  const readable = new Map(), unlisted = new Set();
+  for (const [path, b] of files) {
+    if (isSystemFile(path)) continue;
+    if (!listed || path === 'manifest.json' || listed.has(path)) readable.set(path, b);
+    else unlisted.add(path);
+  }
+  return { readable, unlisted };
+}
+
+/**
+ * What the reference reader refuses in a package (Part 1, section 1.1), with its rules. `strict`: the files are a finished
+ * package (not a folder being written). A hash that differs or a listed file that is missing refuses it; an unlisted file refuses
+ * a 0.3 package and is only reported before 0.3 and while writing (it is not read).
+ * @returns {Promise<{ refused: {path:string,message:string}[], warnings: {path:string,message:string}[] }>}
+ */
+async function checkManifest(manifest, files, unlisted, strict) {
+  const refused = [...manifestProblems(manifest)], warnings = [];
+  for (const f of Array.isArray(manifest?.files) ? manifest.files : []) {
+    if (!f || typeof f.path !== 'string' || typeof f.sha256 !== 'string') {
+      if (strict) refused.push({ path: 'manifest.json.files', message: 'an entry is { path, sha256 }' });
+      continue;
+    }
+    const problem = pathProblem(f.path);
+    if (problem) { refused.push({ path: f.path, message: problem }); continue; }
+    if (!strict) continue;
+    const b = files.get(normalizePath(f.path));
+    if (!b) { refused.push({ path: f.path, message: 'listed in manifest.json but missing' }); continue; }
+    const h = await sha256(b);
+    if (h && h !== f.sha256.toLowerCase()) refused.push({ path: f.path, message: 'sha256 differs from manifest.json' });
+  }
+  const found = unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json: it is not read' }));
+  (strict && manifest?.oqf === '0.3' ? refused : warnings).push(...found);
+  const paths = [...files.keys()];
+  refused.push(...moduleProblems(manifest, { hasFolder: (name) => paths.some((p) => p.startsWith(`${name}/`)), hasFile: (p) => files.has(p), unlisted: strict ? unlisted : [] }));
+  return { refused, warnings };
+}
+
 /**
  * Build a tariff from files.
  * @param {Map<string, Uint8Array>} files
@@ -37,39 +111,50 @@ async function sha256(bytes) {
  *  `cases`: parsed case documents, `{ file, doc }`.
  */
 export async function assemblePackage(filesIn, { checkHashes = true } = {}) {
-  const files = stripRoot(filesIn);
+  const all = stripRoot(filesIn);
+  const { readable: files, unlisted } = readableFiles(all); // nothing below reads `all`, but to check the package
   const packageWarnings = [];
   const loadErrors = [];
-  const { problems, docs } = diagnoseFiles(files); // the files, their JSON syntax and what the tariff names, before anything is built
-  const base = { tariff: null, loadErrors, packageWarnings, problems, docs, cases: [], media: new Map(), files, isPackage: files.has('manifest.json') };
-  const rootBytes = files.get('tariff.json');
-  if (!rootBytes) {
+  const base = { tariff: null, loadErrors, packageWarnings, problems: [], docs: new Map(), cases: [], media: new Map(), files, isPackage: all.has('manifest.json') };
+  const refuse = (list) => {
+    for (const e of list) {
+      loadErrors.push(e);
+      base.problems.push({ severity: 'error', blocking: true, file: e.path || 'manifest.json', path: '', rule: 'Part 0, §8 and Part 1, §1.1', title: 'The package cannot be loaded', message: e.path ? `${e.path}: ${e.message}` : e.message, explanation: 'The reference reader refuses this package: a path, a limit or manifest.json breaks a rule of the format. Nothing is evaluated until this is fixed.', snippet: null, location: null });
+    }
+    return base;
+  };
+  const early = fileSetProblems(filesIn, all);
+  if (early.length) return refuse(early); // nothing is parsed
+  const { problems, docs } = diagnoseFiles(files, unlisted); // the files, their JSON syntax and what the tariff names, before anything is built
+  base.problems = problems;
+  base.docs = docs;
+  if (!all.has('tariff.json')) {
     loadErrors.push({ path: '', message: 'no tariff.json found (a package needs tariff.json at its root)' });
     return base;
   }
   const parse = (path) => {
     const b = files.get(path);
-    if (!b) throw new LoadError(`${path}: file not found in the package`);
+    if (!b) throw new LoadError(`${path}: ${unlisted.has(normalizePath(path)) ? 'the file is not listed in manifest.json, it is not read' : 'file not found in the package'}`);
     if (docs.has(path)) return structuredClone(docs.get(path));
     const bad = problems.find((p) => p.file === path && p.title === 'Invalid JSON');
     throw new LoadError(`${path}: ${bad ? bad.message : 'invalid JSON'}`);
   };
   try {
-    // integrity of a package: every file listed in manifest.json must match its hash
-    if (base.isPackage && checkHashes) {
-      const manifest = parse('manifest.json');
-      const listed = new Set();
-      for (const f of Array.isArray(manifest.files) ? manifest.files : []) {
-        if (!f || typeof f.path !== 'string') continue;
-        listed.add(f.path);
-        const b = files.get(f.path);
-        if (!b) { packageWarnings.push({ path: f.path, message: 'listed in manifest.json but missing' }); continue; }
-        const h = await sha256(b);
-        if (h && typeof f.sha256 === 'string' && h !== f.sha256.toLowerCase()) packageWarnings.push({ path: f.path, message: 'sha256 differs from manifest.json' });
-      }
-      for (const p of files.keys()) if (p !== 'manifest.json' && !listed.has(p)) packageWarnings.push({ path: p, message: 'file is not listed in manifest.json' });
+    let manifest = null;
+    if (base.isPackage) {
+      manifest = parse('manifest.json');
+      const root = rootOf(filesIn);
+      const outside = [...filesIn.keys()].filter((p) => !p.startsWith(root) && !isSystemFile(p)); // an archive holds nothing else than its package
+      const found = await checkManifest(manifest, all, [...unlisted, ...outside], checkHashes);
+      packageWarnings.push(...found.warnings);
+      if (found.refused.length) return refuse(found.refused);
     }
-    base.tariff = loadTariff(parse('tariff.json'), { readInclude: parse, readTranslation: parse });
+    const tariff = loadTariff(parse('tariff.json'), { readInclude: parse, readTranslation: parse });
+    const named = manifest?.tariff, of = tariff.document.tariff;
+    if (checkHashes && of && named && (of.id !== named.id || of.version !== named.version)) {
+      return refuse([{ path: 'manifest.json.tariff', message: `manifest names '${named.id}' version '${named.version}', tariff.json is '${of.id}' version '${of.version}'` }]);
+    }
+    base.tariff = tariff;
   } catch (e) {
     if (!(e instanceof LoadError)) loadErrors.push({ path: '', message: e.message });
     else loadErrors.push(...e.errors);
@@ -84,7 +169,7 @@ export async function assemblePackage(filesIn, { checkHashes = true } = {}) {
   // conformance cases: conformance/*.json (package), or cases.json beside the tariff (an example)
   for (const [p, b] of [...files].sort(([a], [c]) => a.localeCompare(c))) {
     if (!(/^conformance\/[^/]+\.json$/.test(p) || p === 'cases.json')) continue;
-    try { const doc = JSON.parse(text(b)); if (Array.isArray(doc?.cases)) base.cases.push({ file: p, doc }); } catch { packageWarnings.push({ path: p, message: 'not valid JSON' }); }
+    try { const doc = parseJson(text(b), p); if (Array.isArray(doc?.cases)) base.cases.push({ file: p, doc }); } catch { packageWarnings.push({ path: p, message: 'not valid JSON' }); }
   }
   for (const [p, b] of files) if (mimeOf(p) && p !== 'tariff.json') base.media.set(p, b);
   return base;
@@ -93,6 +178,9 @@ export async function assemblePackage(filesIn, { checkHashes = true } = {}) {
 /** Files dropped or picked (File objects, with `webkitRelativePath` for a folder) to a file set; a zip is opened. */
 export async function filesFromList(list, readZip) {
   const files = new Map();
+  // before anything is read in memory
+  const size = sizeProblem(list.length, [...list].reduce((n, f) => n + (f.size ?? 0), 0));
+  if (size) throw new Error(size);
   for (const f of list) {
     const rel = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
     const bytes = new Uint8Array(await f.arrayBuffer());

@@ -1,10 +1,11 @@
 // Writes the example orders of the two example packages (spec/examples/<package>/factory/examples/order-*.json): each item carries the `result` that the reader computes
-// from its `input`, so the orders are valid by Part 2 section 4. The orders live inside factory/, so they cannot carry `tariff.sha256` (it is the hash of the manifest that lists them).
+// from its `input`, so the orders are valid by Part 2 section 4. The orders live inside factory/, so they cannot carry `tariff.sha256` (it is the hash of the manifest that lists them);
+// they carry `tariff.contentSha256`, which only depends on what computes.
 // usage: node scripts/make-example-orders.mjs [window | entrance-door ...]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluate, loadTariff, checkOrder } from '@openquoteformat/reader';
+import { evaluate, loadTariff, checkOrder, tariffContentSha256 } from '@openquoteformat/reader';
 
 const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'spec', 'examples');
 
@@ -72,8 +73,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const dir = path.join(EXAMPLES, name);
     const tariff = loadTariff(dir);
     for (const [file, spec] of Object.entries(PACKAGES[name])) {
-      const order = buildOrder(tariff, spec);
-      const report = checkOrder(tariff, order);
+      const contentSha256 = tariffContentSha256(dir);
+      const head = tariff.document.tariff;
+      const order = buildOrder(tariff, { ...spec, tariffRef: { id: head.id, version: head.version, contentSha256 } });
+      const report = checkOrder(tariff, order, { contentSha256 });
       if (!report.ok) throw new Error(`${name}/${file}: ${JSON.stringify(report).slice(0, 600)}`);
       const out = path.join(dir, 'factory', 'examples', `${file}.json`);
       fs.mkdirSync(path.dirname(out), { recursive: true });

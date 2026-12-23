@@ -1,4 +1,5 @@
 // short.js: paper formats, the data offered to templates, Markdown pages with the short syntax, and editor proposals.
+import { dealerWords } from './strings.js';
 import { OqfError, esc, distance, FORMATS } from './text.js';
 import { roleOf } from './access.js';
 import { CATALOGUE, FUNCTIONS } from './catalogue.js';
@@ -32,13 +33,14 @@ function tablesOf(api, pid) {
 
 /** The `tariff` object offered to templates: ranges, products, common options. No price: amounts come from the tags. */
 export function templateData(api) {
-  const T = api.tariff, doc = api.pkg.document;
-  const products = T.ids().map((pid) => {
+  const T = api.tariff, doc = T.doc;
+  const only = api.options.products; // an edition prints some of the products (Part 5 §3.3)
+  const products = T.ids().filter((pid) => !only || only.has(pid)).map((pid) => {
     const info = T.info(pid), mod = T.model(pid), def = T.def(pid);
     const axes = (mod.grid ? [mod.grid] : (mod.branches ?? []).map((b) => b.grid)).flatMap((g) => g.axes);
     const dim = (role) => { const a = axes.find((x) => x.numeric && x.role === role); return a ? { min: Math.min(...a.values), max: Math.max(...a.values) } : null; };
     const axisProps = new Set(axes.map((a) => a.prop).filter(Boolean));
-    const own = def.properties.filter((pr) => !axisProps.has(pr.id) && !roleOf(pr.id, T.lib(pr.label)) && (pr.type === 'choice' ? T.valuesOf(pr).some((v) => v.price !== undefined) : pr.price !== undefined));
+    const own = def.properties.filter((pr) => !axisProps.has(pr.id) && !roleOf(pr.id, T.lib(pr.label)) && (pr.type === 'choice' ? T.valuesOf(pr).some((v) => v.price !== undefined) : pr.price !== undefined) && !api.omits(pid, pr.id));
     const color = def.properties.find((pr) => pr.type === 'choice' && /colou?r|couleur|teinte/i.test(pr.id) && T.valuesOf(pr).length >= 2)?.id ?? null; // colour property -> swatches
     let base = !!(mod.grid || mod.branches); // is there a base price to show (a table, or a computable "from")?
     if (!base) { try { base = !!T.minimum(pid); } catch { base = false; } }
@@ -60,11 +62,11 @@ export function templateData(api) {
   walk(doc.ranges);
   for (const r of all) { const ids = (r.products ?? []).filter((x) => byId.has(x) && !seen.has(x)); ids.forEach((x) => seen.add(x)); if (ids.length) ranges.push({ id: r.id, label: r.label ?? r.id, products: ids.map((x) => byId.get(x)) }); }
   const rest = products.filter((p) => !seen.has(p.id));
-  if (rest.length) { const r0 = all.find((r) => !(r.products ?? []).length && !(r.ranges ?? []).length); ranges.push({ id: r0?.id ?? 'products', label: r0?.label ?? (ranges.length ? 'Other products' : 'Products'), products: rest }); }
+  if (rest.length) { const r0 = all.find((r) => !(r.products ?? []).length && !(r.ranges ?? []).length); ranges.push({ id: r0?.id ?? 'products', label: r0?.label ?? (api.prices === undefined ? (ranges.length ? 'Other products' : 'Products') : dealerWords(api.language, {}).words[ranges.length ? 'other_products' : 'products']), products: rest }); }
   for (const g of ranges) for (const p of g.products) p.range = g.id;
   const lab = (x) => (x && typeof x === 'object' ? T.lib(x) : x);
   for (const g of ranges) g.label = lab(g.label);
-  return { id: doc.tariff.id, version: doc.tariff.version, label: lab(doc.tariff.label), supplier: doc.supplier ?? {}, ranges, products, common };
+  return { id: doc.tariff.id, version: doc.tariff.version, label: lab(doc.tariff.label), supplier: api.options.hideSupplier ? {} : doc.supplier ?? {}, ranges, products, common };
 }
 
 // ---- Markdown pages (short syntax) ---------------------------------------------------------------------------------------

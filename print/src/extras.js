@@ -129,7 +129,7 @@ export function installExtras(api) {
   marker('star', (p) => `<sup class="oqf-star">${'*'.repeat(Math.max(1, Math.min(4, Number(val(p, 1)) || 1)))}</sup>`);
   api.tag('arrow', { block: false, render: () => '<span class="oqf-arrow">→</span>' });
   // an amount written by hand is DECLARED: the check ignores it and says so in its report
-  marker('manual', (p) => `<span class="oqf-manual" data-oqf="manual">${O.esc(val(p))}</span>`);
+  marker('manual', (p) => api.supplierAmount(val(p), `<span class="oqf-manual" data-oqf="manual">${O.esc(val(p))}</span>`));
 
   // ---- swatch: one cell per value of a choice, with a colour dot (read from the visual the reader evaluates, else a media chart, else neutral)
   /** Colour of each value of a choice: the first `hex` of the evaluated visual that differs from one value to another. */
@@ -145,7 +145,7 @@ export function installExtras(api) {
     const target = api.target(p), pid = target.pid;
     const prop = T.property(pid, p.property ?? '');
     if (prop.type !== 'choice') throw new OqfError('property-without-values', `${pid}.${prop.id} is not a choice`);
-    const given = api.input('swatch', p, target), values = T.valuesOf(prop).slice(0, p.limit ? Number(p.limit) : undefined), colors = dotColors(pid, given, prop, values);
+    const given = api.input('swatch', p, target), values = T.valuesOf(prop).filter((v) => !api.omits(pid, prop.id, v.id)).slice(0, p.limit ? Number(p.limit) : undefined), colors = dotColors(pid, given, prop, values);
     const items = values.map((v, i) => {
       let dot;
       if (colors[i]) dot = `<i class="oqf-swatch__dot" style="background:${O.esc(colors[i])}"></i>`;
@@ -216,7 +216,7 @@ export function installExtras(api) {
     const r = t.rows.find((x) => String(x[0]) === String(s.key)); if (!r) throw new OqfError('row-unknown', `${s.table}: row ${s.key} unknown`);
     return num(r[ci]);
   };
-  api.filter('cell', (s) => cellOf(renameKeys(s)));
+  api.filter('cell', (s) => { const v = cellOf(renameKeys(s)); return v === null || v === undefined ? v : api.supplierAmount(v, v); });
   /** "+ 257,00 €", "+ 8 %", "-80,00 €" from a table cell (`format`: euros | pct | euro_lm; `plus`: write "+" before a positive value). */
   api.filter('price_text', (s0) => {
     const s = renameKeys(s0);
@@ -226,7 +226,7 @@ export function installExtras(api) {
     if (s.unit) body += ` ${s.unit}`;
     const text = `${s.sign === false ? '' : v < 0 ? '− ' : (s.plus ? '+ ' : '')}${body}${s.suffix ? ' ' + s.suffix : ''}`;
     // a currency amount read from a table of hand-written data cannot be replayed by the reader: it is DECLARED (listed by the check), a percentage is not an amount
-    return f === 'pct' ? text : `<span class="oqf-manual" data-oqf="manual">${api.tools.esc(text)}</span>`;
+    return f === 'pct' ? text : api.supplierAmount(text, `<span class="oqf-manual" data-oqf="manual">${api.tools.esc(text)}</span>`);
   });
   /** Frame mark (red rule of paper around a group of cells): one hex digit per cell, bits 1 top, 2 bottom, 4 left, 8 right. */
   const frame = (c) => { const n = parseInt(c ?? '0', 16) || 0; return [[1, 'oqf-fr-t'], [2, 'oqf-fr-b'], [4, 'oqf-fr-l'], [8, 'oqf-fr-r']].filter(([b]) => n & b).map(([, k]) => k).join(' '); };

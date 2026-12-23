@@ -7,6 +7,12 @@ const plainNumber = (s) => (typeof s === 'string' || typeof s === 'number' ? /^-
  * `plain` writes the form without a leading sign ("38.00 € per m²"), otherwise a supplement ("+ 38.00 € per m²").
  */
 export function formInWords(prix, ctx) {
+  const r = listForm(prix, ctx);
+  // an amount written in words is a list amount: in a document of sale prices it is not printed; a percentage is right only when every line has the same factor (Part 5 §9.3)
+  if (ctx.sale && (['amount', 'rate'].includes(r.kind) || (r.kind === 'percent' && (!ctx.sale.percent || prix.minAmount != null)))) return { ...r, text: ctx.S('variable'), hidden: true };
+  return r;
+}
+function listForm(prix, ctx) {
   const { F, S } = ctx, sp = F.space, pl = ctx.plain === true;
   const sign = (x) => (pl ? (Number(x) < 0 ? '− ' : '') : Number(x) >= 0 ? '+ ' : '− ');
   const unitSymbol = (u) => (u === 'MTR' ? F.lm : (UNITS[u] ?? S('per_unit')));
@@ -49,7 +55,7 @@ export function explainProduct(T, pid, ctx) {
     out.push([dims.length ? S('grid_by', { names: joined }) : S('grid_choices'), dims.length ? rule : ''].filter(Boolean).join(' '));
   } else if (mod.base) {
     const f = formInWords(mod.base.price, { ...ctx, quantityLabel, plain: true });
-    out.push(f.kind === 'formula' ? S('base_formula') : S('base_amount', { amount: f.text }));
+    out.push(f.hidden ? S('computed') : f.kind === 'formula' ? S('base_formula') : S('base_amount', { amount: f.text }));
   } else out.push(S('no_base'));
   return out;
 }

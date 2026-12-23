@@ -144,12 +144,13 @@ test('every refused package of the 0.3 conformance suite is refused', async () =
   for (const name of readdirSync(root)) {
     const dir = join(root, name, 'package');
     if (!existsSync(dir) || hasLink(dir)) continue; // a browser does not see that a file of a folder is a link
+    if (name === 'unknown-catalogue-version') continue; // its version, 0.4, was unknown to a reader of 0.3; this one reads it (spec/conformance/0.4/README.md)
     const p = await assemblePackage(folder(dir));
     const errors = p.tariff ? validate(p.tariff).errors : [{}];
     assert.ok(errors.length > 0, `${name} is accepted`);
     n++;
   }
-  assert.ok(n >= 6);
+  assert.ok(n >= 5);
 });
 
 test('every example of the specification still opens', async () => {

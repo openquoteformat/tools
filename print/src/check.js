@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { open } from './node.js';
+import { dealerOf } from './build.js';
+import { namesToFind, namesLeft } from './edition.js';
 import { blockedRequests, findChrome } from './pdf.js';
 import { pageScripts } from './sandbox.js';
 import { currencyProblem } from './currency.js';
@@ -59,6 +61,8 @@ const pdfInfo = (pdf) => {
   const sizes = [...t.matchAll(/Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts/g)].map((m) => `${Math.round(m[1] / 72 * 25.4)}x${Math.round(m[2] / 72 * 25.4)}`);
   return { count, sizes };
 };
+/** The properties of a PDF (title, author, subject, keywords), as text. */
+const pdfProperties = (pdf) => [...execFileSync('pdfinfo', [pdf], { encoding: 'utf8' }).matchAll(/^(?:Title|Subject|Keywords|Author|Creator):\s*(.*)$/gm)].map((m) => m[1]).join(' ');
 /** Text of each page of a PDF (normalised spaces). */
 const pdfPageTexts = (pdf) => execFileSync('pdftotext', ['-enc', 'UTF-8', pdf, '-'], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\f').map((t) => t.replace(/[  ]/g, ' ').replace(/\s+/g, ' '));
 /** Size in millimetres of a CSS `size` ("A4 portrait", "A3 landscape", "210mm 297mm"): [w, h] or null. */
@@ -121,9 +125,11 @@ export const hasPoppler = () => { try { execFileSync('pdfinfo', ['-v'], { stdio:
  * @param {object} o { package, html (file), pdfs: { name: path }, language, papers (the "WxH" sizes that the pages of the PDFs may have; default: those of the @page rules of the document) }
  * @returns {Promise<{ ok: boolean, report: object }>} also written next to the HTML as check.json
  */
-export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, language, papers }) {
+export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, language, papers, edition, settings, conditions, company, date = new Date().toLocaleDateString('sv-SE') }) {
   const html = fs.readFileSync(htmlFile, 'utf8');
-  const { api } = await open(pkgPath, { language }), T = api.tariff;
+  // a document of sale prices says so on its root, and is replayed with the conditions of the dealer (Part 5 §10.1); they are never written in the report
+  const prices = html.match(/<html\b[^>]*\sdata-oqf-prices="(\w+)"/i)?.[1] ?? null, dealer = await dealerOf({ pkgPath, edition, settings, conditions, company, date });
+  const { api } = await open(pkgPath, { language, ...(dealer ? { pkg: dealer.pkg, names: dealer.names, ...(prices === 'sale' && dealer.prices === 'sale' ? { evaluator: dealer.reader } : {}) } : {}) }), T = api.tariff;
   const report = { tariff: { id: api.pkg.document.tariff.id, version: api.pkg.document.tariff.version }, model: null, replay: {}, pdf: { expected: 0, missing: [] }, unmarked: [], manual: [], filters: { amounts: 0 }, links: {}, pages: { count: 0, sizes: [], mismatch: [] }, images: {}, hashes: { checked: 0, bad: [] }, conditions: null, errors: [] };
   const rj = path.join(path.dirname(htmlFile), 'report.json'); if (fs.existsSync(rj)) report.model = JSON.parse(fs.readFileSync(rj, 'utf8')).model ?? null;
   // 1. replay: grid cells, then every amount that carries its own product and input (prices, matrix cells)
@@ -201,8 +207,13 @@ export async function check({ package: pkgPath, html: htmlFile, pdfs = {}, langu
   // 6. visible errors (§5.6) and images
   report.errors = [...html.matchAll(/data-oqf-error="([^"]*)"/g)].map((m) => m[1]);
   if (currencyProblem(api.pkg.document)) report.errors.push('currency-not-eur'); // rule P7: whatever made this document
+  if (prices === 'sale' && dealer?.prices !== 'sale') report.errors.push('conditions-missing'); // the sale prices cannot be proved without the conditions of the dealer
+  if (dealer) {
+    const files = Object.values(pdfs).map((f) => `${path.basename(f)} ${pdfProperties(f)}`), names = namesToFind({ supplier: api.pkg.document.supplier, signature: dealer.signature, company: dealer.hidden, network: dealer.network });
+    report.names_left = namesLeft([visibleText(html), dec(html.match(/<title>([^<]*)/)?.[1] ?? ''), path.basename(htmlFile), ...files].join(' '), names); // Part 5 §10.2
+  }
   report.images = { placed: (html.match(/<img\b/g) ?? []).length, distinct: new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]*)"/g)].map((m) => m[1])).size, missing: (html.match(/class="[^"]*oqf-image--missing/g) ?? []).length };
-  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.resources.blocked.length && !report.pages.mismatch.length && !report.raw_ids.length && !report.broken_text.length;
+  report.ok = !report.replay.mismatches.length && !report.pdf.missing.length && !report.unmarked.length && !report.links.broken.length && !report.hashes.bad.length && !report.errors.length && !report.resources.remote.length && !report.resources.blocked.length && !report.pages.mismatch.length && !report.raw_ids.length && !report.broken_text.length && !(report.names_left?.length);
   fs.writeFileSync(path.join(path.dirname(htmlFile), 'check.json'), JSON.stringify(report, null, 1));
   return { ok: report.ok, report };
 }

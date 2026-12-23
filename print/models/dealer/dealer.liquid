@@ -1,0 +1,62 @@
+{%- comment -%} The document of a dealer (Part 5): who signs, its names and its prices come from the edition. Every text of the dealer is escaped. No amount is written here. {%- endcomment -%}
+{%- capture heading %}{% if options.title != "" %}{{ options.title | escape }}{% else %}{{ tariff.label | escape }}{% endif %}{% endcapture -%}
+{%- capture legal_line %}{% if prices == "sale" and brand.dealer %}{{ words.sale_prices }} {{ company.name | escape }} · {% elsif prices == "list" %}{{ words.list_prices }} · {% endif %}{% if prices != "none" %}{{ words.excl_vat }} · {% endif %}{{ words.price_list }} {{ source_line }}{% endcapture -%}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ heading }}</title>
+<style>
+{{ css }}
+@page { size: {{ paper.css }}; margin: {{ pagevars.margin_top }} {{ pagevars.margin_right }} {{ pagevars.margin_bottom }} {{ pagevars.margin_left }};
+  @top-left { content: "{{ brand.name | css_string }}{% if brand.network and brand.dealer and company %} · {{ company.name | css_string }}{% endif %}"; font: 700 8pt {{ pagevars.font }}; color: #333; }
+  @top-right { content: "{% if options.title != "" %}{{ options.title | css_string }}{% else %}{{ tariff.label | css_string }}{% endif %}"; font: 7pt {{ pagevars.font }}; color: #595959; }
+  @bottom-left { content: "{{ legal_line | css_string }}"; width: 82%; font: 6.6pt {{ pagevars.font }}; color: #595959; }
+  @bottom-right { content: counter(page) " / " counter(pages); font: 700 7.5pt {{ pagevars.font }}; color: #333; } }
+{% if options.cover %}@page :first { @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }{% endif %}
+</style>
+</head>
+<body class="dealer{% if options.stripes %} dealer--stripes{% endif %} dealer--{{ options.breaks }}">
+{%- if options.watermark != "" %}<div class="watermark" aria-hidden="true">{{ options.watermark | escape }}</div>{% endif %}
+{%- if options.cover %}
+<section class="cover oqf-page">
+  {%- if brand.supplier or brand.dealer %}
+  <div class="cover__brand">
+    <div class="cover__first">
+      {%- if brand.network %}{% if brand.network.logo != "" %}<img src="{{ brand.network.logo }}" alt="">{% endif %}<div><strong>{{ brand.network.name | escape }}</strong>{% if company %}<b>{{ company.name | escape }}</b>{% if company.activity != "" %}<span>{{ company.activity | escape }}</span>{% endif %}{% endif %}</div>
+      {%- elsif brand.dealer %}{% if company.logo %}<img src="{{ company.logo }}" alt="">{% endif %}<div><strong>{{ company.name | escape }}</strong>{% if company.activity != "" %}<span>{{ company.activity | escape }}</span>{% endif %}</div>
+      {%- else %}{% if logo and options.supplier_logo %}<img src="{{ logo }}" alt="">{% endif %}<div><strong>{{ tariff.supplier.name | escape }}</strong></div>{% endif %}
+    </div>
+    {%- if brand.supplier and brand.dealer %}<div class="cover__supplier"><span>{{ words.supplier }}</span>{% if logo and options.supplier_logo %}<img src="{{ logo }}" alt="{{ tariff.supplier.name | escape }}">{% else %}<b>{{ tariff.supplier.name | escape }}</b>{% endif %}</div>{% endif %}
+  </div>
+  {%- endif %}
+  <div class="cover__title"><h1>{{ heading }}</h1>{% if options.subtitle != "" %}<p>{{ options.subtitle | escape }}</p>{% endif %}</div>
+  <div class="cover__pictures">{% if options.photos %}{% for i in cover_pictures %}<img src="{{ i }}" alt="">{% endfor %}{% endif %}</div>
+  <div class="cover__details">
+    {%- if company %}<address>{% if brand.network %}<b>{{ company.name | escape }}</b>{% endif %}{% for x in company.lines %}<span>{{ x | escape }}</span>{% endfor %}</address>{% if options.legal and company.legal.size > 0 %}<address class="small">{% for x in company.legal %}<span>{{ x.label | escape }} {{ x.value | escape }}</span>{% endfor %}</address>{% endif %}{% endif %}
+    {%- if brand.supplier and options.supplier_details %}<address>{% if brand.dealer %}<b>{{ tariff.supplier.name | escape }}</b>{% endif %}{% for x in supplier_lines %}<span>{{ x | escape }}</span>{% endfor %}</address>{% endif %}
+  </div>
+  <p class="cover__source">{{ legal_line }}</p>
+</section>
+{%- endif %}
+{%- if options.introduction != "" %}<section class="prose oqf-page"><h2>{{ words.introduction }}</h2>{% for p in introduction_paragraphs %}<p>{{ p | escape }}</p>{% endfor %}</section>{% endif %}
+{%- if options.contents %}
+<section class="contents oqf-page"><h2>{{ words.contents }}</h2><ol class="oqf-toc">
+{%- for g in tariff.ranges %}<li><a href="#g-{{ g.id }}">{{ g.label | escape }}</a><span class="pg"></span><ol>{% for p in g.products %}<li><a href="#p-{{ p.id }}">{{ p.label | escape }}</a><span class="pg"></span></li>{% endfor %}</ol></li>{% endfor %}
+</ol></section>
+{%- endif %}
+{%- for g in tariff.ranges %}
+<section class="range" id="g-{{ g.id }}"><h2 class="range__title">{{ g.label | escape }}</h2>
+{%- for p in g.products %}
+<article class="item" id="p-{{ p.id }}">
+<header class="item__head">{% if options.photos and p.photo %}<img src="{{ p.photo }}" alt="">{% endif %}<h3>{{ p.label | escape }}</h3></header>
+{%- if prices != "none" %}{% if p.has_grid %}{% grid product: p.id %}{% elsif p.base %}<p>{% from product: p.id %}</p>{% else %}<p class="item__ask">{{ words.ask }}</p>{% endif %}{% endif %}
+{%- if options.product_options and p.options.size > 0 %}{% options product: p.id, include: p.options %}{% endif %}
+</article>
+{%- endfor %}
+</section>
+{%- endfor %}
+{%- if omitted.size > 0 %}<p class="omitted">{{ words.other_options }} {% for x in omitted %}{{ x | escape }}{% unless forloop.last %}, {% endunless %}{% endfor %}. {% if brand.supplier %}{{ words.see_supplier }}{% else %}{{ words.ask_us }}{% endif %}</p>{% endif %}
+{%- if options.terms != "" %}<section class="prose prose--last"><h2>{{ words.terms }}</h2>{% for p in terms_paragraphs %}<p>{{ p | escape }}</p>{% endfor %}</section>{% endif %}
+</body>
+</html>

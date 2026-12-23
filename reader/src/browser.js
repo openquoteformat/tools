@@ -23,6 +23,7 @@ export { runCases } from './conformance.js';
 export { parseBenchTable, runBench } from './bench.js';
 export { checkOrder, compareResults, compareBasket, orderItem, OrderError } from './order.js';
 export { OQF_VERSIONS } from './definition.js';
+export { validateEdition, validateDealerSettings, packageEdition, signatureOf, whiteLabelOf, dealerName, markedBy, EDITION_VERSION, EDITION_FILE } from './edition.js'; // Part 5: the edition of a dealer
 export { describe } from './describe.js';
 export { effectiveDefinition, choiceValues, labelText, labelResolved } from './definition.js';
 export { tagProblem, isLocaleTag, countryProblem, fallbackChain, truncateTag, Catalogues } from './i18n.js';

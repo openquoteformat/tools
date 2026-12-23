@@ -7,6 +7,7 @@ import { imageOf } from '../model.js';
 import { colourOf } from '../colour.js';
 import { prettyUnit, formatDecimal } from '../format.js';
 import { View3D } from './View3D.jsx';
+import { Star } from './MySettings.jsx';
 import { translateMessage } from '../i18n-problems.js';
 import { t } from '../i18n.js';
 
@@ -344,7 +345,7 @@ function Hero({ form, visual, input }) {
         {dims.length > 0 && <span className="hero__dims mono">{dims.join('   ')}</span>}
       </div>
       <div className="hero__text">
-        <h1>{form.label}</h1>
+        <h1>{form.label} <Star id={form.product} label={form.label} /></h1>
         <p className="mono product-head__id">{form.product}{form.visualType ? ` · ${form.visualType}` : ''}</p>
         {form.description && <p className="product-head__desc">{form.description}</p>}
       </div>

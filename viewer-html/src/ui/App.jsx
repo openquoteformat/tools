@@ -23,8 +23,11 @@ import { agreementDocs, conditionRowsOf, conditionLayers, enabledLayers, planned
 import { supportsFolderPicker, readDirectory, changedPaths, manifestFor, rememberFolder, recallFolder, ensureAccess } from '../livefolder.js';
 import { loadFromUrl, UrlError, mediaAddress } from '../url.js';
 import { productPictogram } from '../pictogram.js';
+import { changesSince, editionFor, emptySettings, nameLayers, readSettings, rename, seen, toggleMark, withEdition } from '../edition.js';
+import { buildSearchIndex } from '../search.js';
+import { MySettings, Star } from './MySettings.jsx';
 import { resolvePlugin3d } from './View3D.jsx';
-import { describe } from '../../../reader/src/browser.js';
+import { describe, labelText, markedBy, validateDealerSettings } from '../../../reader/src/browser.js';
 import { t, tp, setUiLang, detectUiLang, matchLanguage, uiLangOf, UI_LANGS } from '../i18n.js';
 
 const enc = new TextEncoder();
@@ -48,6 +51,7 @@ const store = {
  * with one of them it opens that tariff and is an embeddable viewer.
  * Props: tariff (parsed tariff.json), files ({ path: text | Uint8Array } or Map, for a package: translations, includes, media),
  * language, market, product, input (an explicit configured item), variant ('default' | 'simple' | ...), audience ('technical' | 'simple'),
+ * settings (a dealer settings file, Part 5: favourites, names, conditions) and onSettings(settings) when the visitor changes it,
  * theme ('auto' | 'light' | 'dark'), plugin3d (an OQF3D plugin; else window.OQF3D), onChange(item, result), onOpen(summary).
  */
 export function OqfViewer(props = {}) {
@@ -74,6 +78,8 @@ export function OqfViewer(props = {}) {
   const [agr, setAgr] = useState(EMPTY_AGR); // supplier agreements (section 13.1): the documents, the codes typed, the dealer, the planned order date, the view
   const [theme, setTheme] = useState(() => props.theme ?? new URLSearchParams(location.hash.slice(1)).get('theme') ?? store.get('theme') ?? 'auto');
   const [dragging, setDragging] = useState(false);
+  const [settings, setSettings] = useState(() => { const s = props.settings ?? (embedded ? null : store.get('settings')); return s && validateDealerSettings(s).valid ? s : emptySettings(); }); // Part 5: favourites, names, conditions; one file
+  const [mySheet, setMySheet] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState(false);
   const lastEdit = useRef(null);
@@ -137,10 +143,17 @@ export function OqfViewer(props = {}) {
     } catch (e) { setExtra([runtimeProblem(e, 'opening the package')]); setError(t('err.openFailed', { m: e.message })); setStage(doc ? 'ready' : 'landing'); return null; }
   }, [doc]);
 
+  /** A settings file of a dealer: its favourites, names and conditions, for every tariff. Returns false when the file is something else. */
+  const loadSettings = useCallback(async (file) => {
+    const r = readSettings(await file.text(), settings); if (!r) return false;
+    if (r.error) { setError(t('my.refused', { m: r.error })); return true; }
+    setSettings(r.settings); setToast(t('my.loaded')); props.onSettings?.(r.settings); return true;
+  }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const openFileList = useCallback(async (list) => {
+    if (list.length === 1 && /\.json$/i.test(list[0].name) && await loadSettings(list[0])) return;
     try { const files = await filesFromList(list, readZip); await open(files, { kind: 'file', name: list[0]?.name ?? 'tariff', folder: !!list[0]?.webkitRelativePath }); }
     catch (e) { setError(e.message); setStage(doc ? 'ready' : 'landing'); }
-  }, [open, doc]);
+  }, [open, doc, loadSettings]);
 
   // ---- working folder: open it through the File System Access API, watch it, reload on change ----
   const openFolderHandle = useCallback(async (handle) => {
@@ -235,9 +248,24 @@ export function OqfViewer(props = {}) {
     return () => { removeEventListener('dragenter', enter); removeEventListener('dragleave', leave); removeEventListener('dragover', over); removeEventListener('drop', drop); };
   }, [openFileList]);
 
-  const tariff = doc?.engine?.tariff ?? null;
-  const summary = doc?.summary ?? null;
-  const valid = !!summary?.valid;
+  // ---- the choices of the dealer (Part 5): its names are layers of texts over the tariff; an evaluation gives the same amounts
+  const baseTariff = doc?.engine?.tariff ?? null, tariffId = doc?.summary?.id, valid = !!doc?.summary?.valid;
+  const edition = useMemo(() => (tariffId ? editionFor(settings, tariffId, doc.pkg.edition) : null), [settings, tariffId, doc]);
+  const layers = useMemo(() => (valid && edition ? nameLayers(edition, doc.summary.languages, doc.summary.defaultLanguage, doc.engine.tariff) : []), [valid, edition, doc]);
+  const tariff = useMemo(() => (layers.length ? baseTariff.withCatalogues(layers) : baseTariff), [baseTariff, layers]);
+  const summary = useMemo(() => (doc?.summary && tariff ? { ...doc.summary, label: labelText(tariff.document.tariff?.label, language, doc.summary.defaultLanguage, 'technical', doc.summary.languages, { catalogues: tariff.catalogues, key: 'tariff.label' }) || doc.summary.label } : doc?.summary ?? null), [doc, tariff, language]);
+  const named = useRef(null); // the search index with the names, built on the first search
+  useEffect(() => { named.current = new Map(); }, [tariff]);
+  const searchIn = useCallback((l) => { if (!layers.length) return doc.searchIndex(l); if (!named.current.has(l)) named.current.set(l, buildSearchIndex(tariff, l)); return named.current.get(l); }, [layers, doc, tariff]);
+  const change = useCallback((fn) => setSettings((s) => { const n = withEdition(s, tariffId, seen(fn(editionFor(s, tariffId, doc.pkg.edition)), baseTariff)); props.onSettings?.(n); return n; }), [tariffId, doc, baseTariff]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = useMemo(() => (edition && valid ? {
+    edition, settings, marks: markedBy(edition, baseTariff), locked: (x) => (edition.locked ?? []).includes(x),
+    toggle: (id, use) => change((e) => toggleMark(e, baseTariff, id, use)), rename: (l, key, text) => change((e) => rename(e, l, key, text)), printContent: (content) => change((e) => ({ ...e, print: { ...e.print, content } })),
+  } : null), [edition, settings, valid, baseTariff, change]);
+  useEffect(() => { if (!embedded) store.set('settings', settings); }, [settings, embedded]);
+  const changed = useMemo(() => (mine && baseTariff ? changesSince(edition, baseTariff) : null), [mine, edition, baseTariff]);
+  // the conditions of the settings file join the layers of the conditions (section 13.4)
+  useEffect(() => { const own = (settings.conditions?.[doc?.summary?.supplier?.id] ?? []).map((d, i) => ({ file: `${t('my.title')} ${i + 1}`, doc: d, on: true, mine: true })); if (doc) setAgr((a) => ({ ...a, layers: [...a.layers.filter((x) => !x.mine), ...own.map((x) => ({ ...x, on: a.layers.find((y) => y.mine && y.file === x.file)?.on ?? true }))] })); }, [settings.conditions, doc]);
 
   // ---- evaluation ----
   const inputEff = useMemo(() => (input ? { ...input, language, ...(market ? { market } : {}) } : null), [input, language, market]);
@@ -247,7 +275,7 @@ export function OqfViewer(props = {}) {
   const today = useMemo(() => todayIso(), []);
   const planned = plannedDate({ today, delay: agr.delay, date: agr.date });
   const restr = useMemo(() => { const on = enabledLayers(agr.layers); return on.length ? { conditions: on, date: planned } : null; }, [agr.layers, planned]);
-  const evalFn = useCallback((t, i) => (restr ? doc.engine.evaluate(t, i, restr) : doc.engine.evaluate(t, i)), [doc, restr]);
+  const evalFn = useCallback((t, i) => { const o = { ...restr, ...(layers.length ? { catalogues: layers } : {}) }; return doc.engine.evaluate(t, i, o); }, [doc, restr, layers]);
   const ev = useMemo(() => (doc && valid && debounced ? evaluateView(tariff, debounced, { audience, variant, evaluate: evalFn, restrictions: restr }) : null), [doc, valid, debounced, audience, variant, tariff, evalFn, restr]);
   useEffect(() => { if (ev?.result && props.onChange) props.onChange(cleanInput(inputEff), ev.result); }, [ev]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (summary && props.onOpen) props.onOpen(summary); }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -258,12 +286,14 @@ export function OqfViewer(props = {}) {
 
   // ---- catalogue ----
   const catalogue = useMemo(() => (valid ? catalogueView(tariff, { language, market: market || null, variant, audience, restrictions: restr }) : null), [tariff, valid, language, market, variant, audience, restr]);
+  // the list of the settings panel: the names of the supplier stay in sight beside those of the dealer
+  const supplierList = useMemo(() => { if (!mySheet || !valid) return null; const c = catalogueView(baseTariff, { language, market: market || null, variant, audience, restrictions: restr }), of = doc.summary; return { ranges: c.ranges, products: c.products, title: labelText(baseTariff.document.tariff?.label, language, of.defaultLanguage, 'technical', of.languages, { catalogues: baseTariff.catalogues, key: 'tariff.label' }) || of.label }; }, [mySheet, valid, baseTariff, language, market, variant, audience, restr, doc]);
   const rangeIdx = useMemo(() => (tariff ? rangeIndex(tariff.document) : new Map()), [tariff]);
   const results = useMemo(() => {
     if (!doc || !valid || !query.trim()) return [];
     const avail = new Map(catalogue.products.map((p) => [p.id, p]));
-    return searchProducts(doc.searchIndex(language), query).filter((r) => avail.has(r.id)).map((r) => ({ ...r, mode: avail.get(r.id).mode }));
-  }, [doc, valid, query, language, catalogue]);
+    return searchProducts(searchIn(language), query).filter((r) => avail.has(r.id)).map((r) => ({ ...r, mode: avail.get(r.id).mode }));
+  }, [doc, valid, query, language, catalogue, searchIn]);
 
   const pictCache = useRef(new Map());
   useEffect(() => { pictCache.current = new Map(); }, [doc]);
@@ -336,7 +366,7 @@ export function OqfViewer(props = {}) {
   }, [plugin3d]);
 
   const mediaSrc = useCallback((p) => (doc?.base ? mediaAddress(p, doc.base) : urlsRef.current?.get(p) ?? null), [doc]);
-  const cases = useMemo(() => (doc && valid ? runAllCases(tariff, doc.pkg.cases) : null), [doc, valid, tariff]);
+  const cases = useMemo(() => (doc && valid ? runAllCases(baseTariff, doc.pkg.cases) : null), [doc, valid, baseTariff]);
 
   // ---- problems: files and JSON, structure and rules, manifest, and whatever went wrong while running ----
   const problems = useMemo(() => {
@@ -406,7 +436,7 @@ export function OqfViewer(props = {}) {
   }, [view]);
 
   const markets = summary?.markets ?? [];
-  const ctx = useMemo(() => ({ tariff, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, agr, setAgr, markets, today, planned }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, agr, markets, today, planned]);
+  const ctx = useMemo(() => ({ tariff, baseTariff, mine, summary, lang: language ?? 'en', uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, setCondRows, agr, setAgr, markets, today, planned }), [tariff, summary, language, uiLang, mediaSrc, pictogram, thumb3d, capture3d, fromPrice, priceDelta, describeProduct, rangeIdx, condRows, agr, markets, today, planned]);
 
   if (stage === 'loading') return <Loading phase={progress.phase} fraction={progress.fraction} detail={progress.detail} />;
   if (stage === 'landing' || !doc) return <><Landing key={uiLang} uiLang={uiLang} onUiLang={chooseUi} onFiles={openFileList} onUrl={openUrl} onExample={openExample} examples={examples} error={error} hosted={hosted} lastKind={store.get('last')?.kind} onPickFolder={pickFolder} canLive={supportsFolderPicker()} lastFolderName={lastFolder?.name} onReopenFolder={reopenFolder} problems={extra} /><input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />{dragging && <DropOverlay />}</>;
@@ -433,6 +463,7 @@ export function OqfViewer(props = {}) {
                 {summary.currency && <span className="mono">{summary.currency}</span>}
               </span>
             </div>
+            {mine && <button className="btn btn--ghost btn--sm" onClick={() => setMySheet(true)} title={t('my.hint')} aria-label={t('my.title')}><Icon name="star" size={15} /><span className="btn__wide">{t('my.title')}</span></button>}
             {live && <span className="chip chip--live" title={t('top.liveTitle')}><i />{t('top.live', { name: live.handle.name })}</span>}
             {!live && doc.source.folder && <button className="btn btn--ghost btn--sm" onClick={() => { keepNext.current = true; folderInput.current?.click(); }} title={t('top.reloadFolderTitle')}><Icon name="reset" size={14} />{t('top.reloadFolder')}</button>}
             <button className={`status ${errorCount ? 'status--bad' : 'status--ok'}`} onClick={() => setView('problems')} title={errorCount ? t('status.badTitle') : t('status.okTitle')}><i />{errorCount ? tp('status.errors', errorCount) : t('status.valid')}</button>
@@ -458,6 +489,7 @@ export function OqfViewer(props = {}) {
         {doc.source.kind === 'live' && <div className="devbar"><Icon name="info" size={15} /><span><b>{t('dev.mode')}</b>{t('dev.text')}</span><button className="link" onClick={async () => { const t = doc.files.get('tariff.json'); setManifestSheet(JSON.stringify(await manifestFor(doc.files, t ? JSON.parse(new TextDecoder().decode(t)) : {}), null, 2)); }}>{t('dev.showManifest')}</button></div>}
         {error && <div className="alert alert--error wide" role="alert"><Icon name="warn" /><div>{error}</div><button className="icon-btn" onClick={() => setError(null)} aria-label={t('alert.dismiss')}><Icon name="x" size={16} /></button></div>}
 
+        {changed && <div className="alert alert--info wide" role="status"><Icon name="info" /><div>{t('my.changed', { from: changed.from, to: changed.to })}{changed.added.length > 0 && ` ${tp('my.added', changed.added.length)}`}{changed.gone.length > 0 && ` ${t('my.gone', { list: changed.gone.join(', ') })}`} <button className="link" onClick={() => change((e) => ({ ...e, tariff: { id: e.tariff.id } }))}>{t('my.seen')}</button></div></div>}
         {!valid && view !== 'problems' && view !== 'json' && view !== 'translations' && <div className="alert alert--error wide"><Icon name="warn" /><div>{tp('alert.blocked', summary.errors.length)}<button className="link" onClick={() => setView('problems')}>{t('alert.seeProblems')}</button></div></div>}
 
         <div className={`layout layout--${view}`}>
@@ -471,7 +503,7 @@ export function OqfViewer(props = {}) {
               : ev?.error ? <div className="alert alert--error"><Icon name="warn" /><div>{ev.error}</div></div> : <p className="hint pad">{t('hint.chooseProduct')}</p>)}
             {view === 'cases' && valid && <Cases report={cases} onLoad={(i) => { setInput({ ...freshInput(i.product, {}, summary), ...structuredClone(i) }); if (i.language) setLanguage(i.language); if (i.market) setMarket(i.market); setView('configure'); }} />}
             {view === 'translations' && valid && <Translations />}
-            {view === 'json' && valid && <JsonView input={inputEff && cleanInput(inputEff)} result={ev?.result} tariff={tariff} name={summary.id ?? 'tariff'} />}
+            {view === 'json' && valid && <JsonView input={inputEff && cleanInput(inputEff)} result={ev?.result} tariff={baseTariff} name={summary.id ?? 'tariff'} />}
             {view === 'problems' && <Problems problems={problems} onGo={goProblem} canGo={goProduct} />}
             </Boundary>
           </main>
@@ -479,6 +511,7 @@ export function OqfViewer(props = {}) {
         </div>
         {view === 'configure' && form && narrow && <SummaryBar form={form} changes={changes} onOpen={() => setSheet(true)} />}
         {sheet && form && <Sheet title={t('summary.sheet')} onClose={() => setSheet(false)} wide><Summary form={form} result={ev.result} changes={changes} input={cleanInput(inputEff)} onAdd={addToQuote} addLabel={props.onAddToQuote ? t('add.toQuote') : t('add.copy')} /></Sheet>}
+        {mySheet && mine && <MySettings onClose={() => setMySheet(false)} {...supplierList} onFile={async (f) => { if (!(await loadSettings(f))) setError(t('my.refused', { m: t('my.notSettings') })); }} />}
         {manifestSheet && <Sheet title={t('manifest.title')} onClose={() => setManifestSheet(null)} wide><p className="hint">{t('manifest.hint1')}<code>manifest.json</code>{t('manifest.hint2')}</p><pre className="json json--sheet" tabIndex={0}>{manifestSheet}</pre><div className="summary__actions"><Copy text={manifestSheet} /><button className="btn btn--ghost btn--sm" onClick={() => downloadText('manifest.json', manifestSheet)}><Icon name="download" size={15} />{t('common.download')}</button></div></Sheet>}
         {toast && <div className="toast" role="status"><Icon name="reset" size={15} />{toast}</div>}
         <input ref={folderInput} type="file" hidden webkitdirectory="" directory="" multiple onChange={(e) => { const l = [...e.target.files]; e.target.value = ''; if (l.length) openFileList(l); }} />

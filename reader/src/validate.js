@@ -5,7 +5,7 @@
 // "matches the schema" are written by hand here, member by member.
 
 import { Decimal } from './decimal.js';
-import { Tariff, asTariff, effectiveDefinition, DefinitionError, roundingOf, isKnownVersion, VERSION_NAMES } from './definition.js';
+import { Tariff, asTariff, effectiveDefinition, DefinitionError, roundingOf, isKnownVersion, isSince, VERSION_NAMES, WHITE_LABEL } from './definition.js';
 import { toExpr } from './expr.js';
 import { isStackOverflow, isTooDeep, longChain, LIMITS, STACK_MESSAGE } from './limits.js';
 import { FUNCTION_ARITY } from './evaluator.js';
@@ -243,7 +243,7 @@ class Validator {
   /** A path that is not relative to the package root; 0.3 also refuses `\` and a drive letter (Part 0, section 8). */
   leavesPackage(path) {
     if (path.startsWith('/') || path.split('/').includes('..')) return true;
-    return this.doc.oqf === '0.3' && (path.includes('\\') || /^[A-Za-z]:/.test(path));
+    return isSince(this.doc.oqf, '0.3') && (path.includes('\\') || /^[A-Za-z]:/.test(path));
   }
 
   checkMedia(media, path) {
@@ -358,9 +358,9 @@ class Validator {
     this.only(doc, ['oqf', 'include', 'tariff', 'supplier', 'discountCodes', 'ranges', 'products', 'blocks', 'tables', 'basketLines', 'basketRules'], '');
     if (!isKnownVersion(doc.oqf)) this.err('oqf', `'oqf' must be ${VERSION_NAMES}`);
     // Part 3 rule P4 (0.2 only; a 0.1 tariff keeps its free extensions): a tariff carries nothing for printing, not even in an extension member
-    if (doc.oqf === '0.2' || doc.oqf === '0.3') for (const k of Object.keys(doc)) if (k.startsWith('x-print')) this.err(k, `a tariff carries no information for printing: member '${k}' is refused (rule P4)`);
+    if (isSince(doc.oqf, '0.2')) for (const k of Object.keys(doc)) if (k.startsWith('x-print')) this.err(k, `a tariff carries no information for printing: member '${k}' is refused (rule P4)`);
     // Part 4 rule F3 (0.3): a tariff carries nothing for the workshop either
-    if (doc.oqf === '0.3') for (const k of Object.keys(doc)) if (k.startsWith('x-factory')) this.err(k, `a tariff carries no information for the workshop: member '${k}' is refused (rule F3)`);
+    if (isSince(doc.oqf, '0.3')) for (const k of Object.keys(doc)) if (k.startsWith('x-factory')) this.err(k, `a tariff carries no information for the workshop: member '${k}' is refused (rule F3)`);
     const t = doc.tariff;
     if (!isObj(t)) this.err('tariff', "'tariff' is required");
     else {
@@ -395,7 +395,8 @@ class Validator {
     }
     if (!isObj(doc.supplier)) this.err('supplier', "'supplier' is required");
     else {
-      this.only(doc.supplier, ['id', 'name', 'address', 'phone', 'email', 'website', 'media', 'certifications'], 'supplier');
+      this.only(doc.supplier, ['id', 'name', 'address', 'phone', 'email', 'website', 'media', 'certifications', ...(isSince(doc.oqf, '0.4') ? ['whiteLabel'] : [])], 'supplier');
+      if (isSince(doc.oqf, '0.4') && doc.supplier.whiteLabel !== undefined && !WHITE_LABEL.includes(doc.supplier.whiteLabel)) this.err('supplier.whiteLabel', `'whiteLabel' is ${WHITE_LABEL.map((x) => `"${x}"`).join(', ')} (Part 5, section 5.2)`);
       this.key(doc.supplier.id, 'supplier.id', 'supplier id');
       if (typeof doc.supplier.name !== 'string' || doc.supplier.name === '') this.err('supplier.name', "'name' is required");
       for (const k of ['address', 'phone', 'email', 'website']) if (doc.supplier[k] !== undefined && typeof doc.supplier[k] !== 'string') this.err(`supplier.${k}`, `'${k}' is a string`);

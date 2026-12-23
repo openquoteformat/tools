@@ -1,6 +1,6 @@
 // Evaluation of a basket: the items of a quote or of an order, evaluated together (specification, Part 1, section 9.9).
 
-import { asTariff, defaultLanguage } from './definition.js';
+import { asTariff, defaultLanguage, isSince } from './definition.js';
 import { Decimal } from './decimal.js';
 import { BasketScope, EvaluationError, assertValidTariff, checkLanguageAndMarket, evaluateItemIn, makeCtx, priceAmount } from './evaluate.js';
 
@@ -109,7 +109,7 @@ function evaluateBasketIn(tariff, input, options = {}) {
   return {
     oqf: doc.oqf,
     tariff: { id: doc.tariff.id, version: doc.tariff.version },
-    ...(doc.oqf === '0.3' ? { currency: doc.tariff.currency } : {}),
+    ...(isSince(doc.oqf, '0.3') ? { currency: doc.tariff.currency } : {}),
     ...(ctx.market !== null ? { market: ctx.market } : {}),
     status,
     items: evaluated.map((e) => e.result),

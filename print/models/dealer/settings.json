@@ -1,0 +1,50 @@
+{
+  "id": "dealer",
+  "name": "Dealer document",
+  "extends": "base",
+  "paper": "A4 portrait",
+  "template": "dealer",
+  "css": ["style.css"],
+  "theme": {
+    "--oqf-brand-primary": "#0b5aa2",
+    "--oqf-brand-secondary": "#c2571a",
+    "--oqf-brand-on-primary": "#ffffff",
+    "--oqf-brand-on-soft": "#0b5aa2",
+    "--oqf-brand-line": "#9dbdda",
+    "--oqf-brand-stripe": "#f5f8fb",
+    "--oqf-title-color": "#0b5aa2",
+    "--oqf-accent-color": "#ba5319",
+    "--oqf-grid-head-bg": "#e2ebf4",
+    "--oqf-margin-top": "18mm",
+    "--oqf-margin-bottom": "20mm"
+  },
+  "optionGroups": [
+    { "id": "content", "label": { "en": "Content", "fr": "Contenu", "de": "Inhalt", "nl": "Inhoud" } },
+    { "id": "brand", "label": { "en": "Brand", "fr": "Marque", "de": "Marke", "nl": "Merk" } },
+    { "id": "page", "label": { "en": "Page", "fr": "Page", "de": "Seite", "nl": "Pagina" } },
+    { "id": "texts", "label": { "en": "Texts", "fr": "Textes", "de": "Texte", "nl": "Teksten" } }
+  ],
+  "options": [
+    { "id": "cover", "type": "boolean", "group": "content", "default": true, "label": { "en": "Cover page", "fr": "Page de garde", "de": "Deckblatt", "nl": "Voorblad" } },
+    { "id": "contents", "type": "boolean", "group": "content", "default": true, "label": { "en": "Table of contents", "fr": "Sommaire", "de": "Inhaltsverzeichnis", "nl": "Inhoudsopgave" } },
+    { "id": "photos", "type": "boolean", "group": "content", "default": true, "label": { "en": "Pictures of the products", "fr": "Photos des produits", "de": "Produktbilder", "nl": "Productfoto’s" } },
+    { "id": "product_options", "type": "boolean", "group": "content", "default": true, "label": { "en": "Options of the products", "fr": "Options des produits", "de": "Optionen der Produkte", "nl": "Opties van de producten" } },
+    { "id": "supplier_logo", "type": "boolean", "group": "brand", "default": true, "label": { "en": "Logo of the supplier", "fr": "Logo du fournisseur", "de": "Logo des Lieferanten", "nl": "Logo van de leverancier" } },
+    { "id": "supplier_details", "type": "boolean", "group": "brand", "default": true, "label": { "en": "Contact details of the supplier", "fr": "Coordonnées du fournisseur", "de": "Kontaktdaten des Lieferanten", "nl": "Contactgegevens van de leverancier" } },
+    { "id": "legal", "type": "boolean", "group": "brand", "default": true, "label": { "en": "Legal details of my company", "fr": "Mentions légales de ma société", "de": "Rechtliche Angaben meiner Firma", "nl": "Juridische gegevens van mijn bedrijf" } },
+    { "id": "breaks", "type": "choice", "group": "page", "default": "flow", "label": { "en": "Page breaks", "fr": "Coupures de page", "de": "Seitenumbrüche", "nl": "Pagina-einden" }, "values": [
+      { "id": "flow", "label": { "en": "One product after the other", "fr": "Enchaîner les produits", "de": "Produkte fortlaufend", "nl": "Producten na elkaar" } },
+      { "id": "range", "label": { "en": "A new page for each range", "fr": "Une nouvelle page par gamme", "de": "Neue Seite je Sortiment", "nl": "Nieuwe pagina per gamma" } },
+      { "id": "product", "label": { "en": "A new page for each product", "fr": "Une nouvelle page par produit", "de": "Neue Seite je Produkt", "nl": "Nieuwe pagina per product" } } ] },
+    { "id": "stripes", "type": "boolean", "group": "page", "default": true, "label": { "en": "Tint one line in two", "fr": "Une ligne sur deux teintée", "de": "Jede zweite Zeile getönt", "nl": "Om de andere regel getint" } },
+    { "id": "watermark", "type": "text", "group": "page", "label": { "en": "Watermark", "fr": "Filigrane", "de": "Wasserzeichen", "nl": "Watermerk" }, "example": { "en": "Internal use", "fr": "Usage interne", "de": "Interner Gebrauch", "nl": "Intern gebruik" } },
+    { "id": "title", "type": "text", "group": "texts", "label": { "en": "Title", "fr": "Titre", "de": "Titel", "nl": "Titel" } },
+    { "id": "subtitle", "type": "text", "group": "texts", "label": { "en": "Subtitle", "fr": "Sous-titre", "de": "Untertitel", "nl": "Ondertitel" }, "visibleWhen": { "cover": [true] } },
+    { "id": "introduction", "type": "paragraph", "group": "texts", "label": { "en": "Introduction page", "fr": "Page de présentation", "de": "Vorstellungsseite", "nl": "Voorstellingspagina" }, "help": { "en": "Empty: no page. An empty line separates two paragraphs.", "fr": "Vide : pas de page. Une ligne vide sépare deux paragraphes.", "de": "Leer: keine Seite. Eine Leerzeile trennt zwei Absätze.", "nl": "Leeg: geen pagina. Een lege regel scheidt twee alinea’s." } },
+    { "id": "terms", "type": "paragraph", "group": "texts", "label": { "en": "Terms on the last page", "fr": "Conditions en dernière page", "de": "Bedingungen auf der letzten Seite", "nl": "Voorwaarden op de laatste pagina" } }
+  ],
+  "presets": [
+    { "id": "counter", "label": { "en": "For the counter", "fr": "Pour le comptoir", "de": "Für die Theke", "nl": "Voor de balie" }, "values": { "cover": false, "contents": false, "photos": false } },
+    { "id": "ink", "label": { "en": "Saves ink", "fr": "Économe en encre", "de": "Spart Tinte", "nl": "Bespaart inkt" }, "values": { "photos": false, "stripes": false } }
+  ]
+}

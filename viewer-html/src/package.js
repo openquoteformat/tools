@@ -2,7 +2,8 @@
 // Pure: no DOM. A "file set" is a Map of path (with `/`) to Uint8Array.
 
 import { loadTariff, LoadError } from '../../reader/src/browser.js';
-import { parseJson } from '../../reader/src/definition.js';
+import { parseJson, isSince } from '../../reader/src/definition.js';
+import { packageEdition } from '../../reader/src/edition.js';
 import { entryProblem, folderDepthProblem, isSystemFile, manifestProblems, moduleProblems, normalizePath, pathProblem, sizeProblem } from '../../reader/src/package-rules.js';
 import { diagnoseFiles } from './diagnostics.js';
 
@@ -98,7 +99,7 @@ async function checkManifest(manifest, files, unlisted, strict) {
     if (h && h !== f.sha256.toLowerCase()) refused.push({ path: f.path, message: 'sha256 differs from manifest.json' });
   }
   const found = unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json: it is not read' }));
-  (strict && manifest?.oqf === '0.3' ? refused : warnings).push(...found);
+  (strict && isSince(manifest?.oqf, '0.3') ? refused : warnings).push(...found);
   const paths = [...files.keys()];
   refused.push(...moduleProblems(manifest, { hasFolder: (name) => paths.some((p) => p.startsWith(`${name}/`)), hasFile: (p) => files.has(p), unlisted: strict ? unlisted : [] }));
   return { refused, warnings };
@@ -148,6 +149,10 @@ export async function assemblePackage(filesIn, { checkHashes = true } = {}) {
       const found = await checkManifest(manifest, all, [...unlisted, ...outside], checkHashes);
       packageWarnings.push(...found.warnings);
       if (found.refused.length) return refuse(found.refused);
+      // the edition of a dealer inside the package (Part 5, section 8.2): applied, or the package is refused with the number of the rule
+      const given = packageEdition({ manifest, paths: [...all.keys()].filter((p) => !isSystemFile(p)), read: parse });
+      if (given.problems.length && checkHashes) return refuse(given.problems.map((p) => ({ path: p.path, message: `${p.message} (rule ${p.rule})` })));
+      base.edition = given.problems.length ? null : given.edition;
     }
     const tariff = loadTariff(parse('tariff.json'), { readInclude: parse, readTranslation: parse });
     const named = manifest?.tariff, of = tariff.document.tariff;

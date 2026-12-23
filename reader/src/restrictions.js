@@ -5,7 +5,7 @@
 // `prepareRestrictions` reads the documents once and answers three questions for the evaluation: is this product restricted, is this
 // property restricted, is this value restricted? `validateConditions` checks a conditions document (rule 13 of section 15).
 
-import { asTariff, choiceValues, effectiveDefinition, labelText, defaultLanguage, isKnownVersion, VERSION_NAMES } from './definition.js';
+import { asTariff, choiceValues, effectiveDefinition, labelText, defaultLanguage, isKnownVersion, isSince, VERSION_NAMES, WHITE_LABEL } from './definition.js';
 import { Decimal, HUNDRED } from './decimal.js';
 import { countryProblem } from './i18n.js';
 import { calendarDate } from './validate.js';
@@ -66,7 +66,11 @@ export function validateConditions(conditions, tariffLike) {
     if (!isObj(l) || Object.keys(l).length === 0 || Object.values(l).some((t) => typeof t !== 'string')) err(path, 'a label is a text or an object of texts by language');
   };
 
-  only(conditions, ['oqf', 'id', 'layer', 'supplier', 'validFrom', 'validTo', 'codes', 'restrictions'], '');
+  only(conditions, ['oqf', 'id', 'layer', 'supplier', 'validFrom', 'validTo', 'codes', 'restrictions', ...(isSince(conditions.oqf, '0.4') ? ['whiteLabel'] : [])], '');
+  if (isSince(conditions.oqf, '0.4') && conditions.whiteLabel !== undefined) { // the right to sell without the name of the supplier (Part 5, section 5.2): only the supplier gives it
+    if (!WHITE_LABEL.includes(conditions.whiteLabel)) err('whiteLabel', `must be ${WHITE_LABEL.map((x) => `"${x}"`).join(', ')}`);
+    if ((conditions.layer ?? 'supplier') !== 'supplier') err('whiteLabel', 'only a document of the layer "supplier" may carry it');
+  }
   // a layer (section 13.4): who holds these conditions; several documents are applied in cascade, supplier then program then dealer
   if (conditions.id !== undefined && (typeof conditions.id !== 'string' || !KEY.test(conditions.id))) err('id', 'must be a key, such as "dealer-2027"');
   if (conditions.layer !== undefined && !BY.includes(conditions.layer)) err('layer', "'layer' is \"supplier\", \"program\" or \"dealer\" (default \"supplier\")");
@@ -166,7 +170,7 @@ function checkNames(tariff, t, path, err) {
 }
 
 /** The products a target reaches through `product` and `range` (every product when neither is given). */
-function productsOf(tariff, t) {
+export function productsOf(tariff, t) {
   const held = rangesOfProducts(tariff);
   const prods = listOf(t.product);
   const ranges = listOf(t.range);

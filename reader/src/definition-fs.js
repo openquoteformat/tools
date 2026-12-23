@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, normalize, posix, resolve, sep } from 'node:path';
-import { LoadError, Tariff, mergeIncludes, parseJson, loadTariffObject, readTranslations } from './definition.js';
+import { LoadError, Tariff, mergeIncludes, parseJson, loadTariffObject, readTranslations, isSince } from './definition.js';
 import { LIMITS } from './limits.js';
 import { folderDepthProblem, isSystemFile, manifestProblems, moduleProblems, pathProblem, sizeProblem } from './package-rules.js';
 
@@ -90,9 +90,9 @@ function loadPackage(dir, catalogues) {
     if (actual !== f.sha256.toLowerCase()) mismatches.push({ path: f.path, message: `sha256 mismatch (manifest ${f.sha256}, file ${actual})` });
   });
   if (mismatches.length) throw new LoadError(`package integrity check failed (${mismatches.length} problem(s))`, mismatches);
-  // Files present but not listed: refused in 0.3, reported in 0.1 and 0.2; in every version they are never read.
+  // Files present but not listed: refused from 0.3, reported in 0.1 and 0.2; in every version they are never read.
   const unlisted = files.filter((r) => r !== 'manifest.json' && !listed.has(normalize(r)) && !isSystemFile(r));
-  if (manifest.oqf === '0.3' && unlisted.length) {
+  if (isSince(manifest.oqf, '0.3') && unlisted.length) {
     throw new LoadError(`package integrity check failed: ${unlisted.join(', ')} not listed in manifest.json`, unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json' })));
   }
   warnings.push(...unlisted.map((path) => ({ path, message: 'file is not listed in manifest.json' })));

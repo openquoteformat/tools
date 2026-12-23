@@ -16,5 +16,5 @@ test('a 0.3 tariff carries nothing for printing (P4) nor for the workshop (F3)',
   assert.ok(factory.errors.some((e) => /F3/.test(e.message)));
   assert.ok(validateTariff(doc((x) => { x.oqf = '0.3'; x.factory = {}; })).errors.length > 0);
   assert.deepEqual(validateTariff(doc((x) => { x.oqf = '0.1'; x['x-factory'] = {}; })).errors, [], 'a 0.1 tariff keeps its free extensions');
-  assert.ok(validateTariff(doc((x) => { x.oqf = '0.4'; })).errors.length > 0);
+  assert.ok(validateTariff(doc((x) => { x.oqf = '0.5'; })).errors.length > 0);
 });

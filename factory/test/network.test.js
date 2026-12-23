@@ -84,13 +84,13 @@ test('Gotenberg does not get a document with a script, and the refusal is rule F
   } finally { s.close(); }
 });
 
-test('without Chrome a document with a script fails the check, and the report says why', async (t) => {
+test('without Chrome nor Edge a document with a script fails the check, and the report says why', async (t) => {
   const pkg = loadFactoryPackage(path.join(EXAMPLES, 'entrance-door'));
   const order = orderOf(pkg.dir, 'entrance-door');
   const html = path.join(tmp, 'all.html');
   fs.writeFileSync(html, '<!doctype html><html><body><script>1</script></body></html>');
   const real = fs.existsSync;
-  t.mock.method(fs, 'existsSync', (p) => (/(google-chrome|chromium|Chrome|chrome\.exe)$/i.test(String(p)) ? false : real(p)));
+  t.mock.method(fs, 'existsSync', (p) => (/(google-chrome|chromium|Chrome|chrome\.exe|Microsoft Edge|microsoft-edge|msedge\.exe)$/i.test(String(p)) ? false : real(p)));
   const report = await checkFactory({ order, pkg, request: REQ, html });
   assert.equal(report.ok, false);
   assert.ok(report.violations.some((v) => v.rule === 'F2' && /Chrome was not found/.test(v.message)), JSON.stringify(report.violations));

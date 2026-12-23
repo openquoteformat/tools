@@ -10,7 +10,7 @@
 //
 // Official function names are English; the French names are aliases generated from functions.json.
 import { OqfError, esc, normalize, closest, number, euros, per_m2, per_lm, mm, m, percent, FORMATS, cents, configureFormat, createFormats, localeOf } from './text.js';
-import { strings } from './strings.js';
+import { strings, withoutExample } from './strings.js';
 import { createAccess, splitTop, roleOf } from './access.js';
 import { CATALOGUE, FUNCTIONS, entry, paramNames, valueAliases, aliasTable } from './catalogue.js';
 import { installFunctions } from './functions.js';
@@ -20,6 +20,8 @@ export const VERSION = '0.2.0';
 export { OqfError, esc, normalize, number, euros, per_m2, per_lm, mm, m, percent, FORMATS, configureFormat, cents, CATALOGUE, FUNCTIONS, aliasTable };
 export { createPages, shortArguments, paperFormat, templateData, propose } from './short.js';
 
+/** The tags that write nothing but amounts. */
+const AMOUNTS_ONLY = new Set(['price', 'from', 'grid', 'matrix', 'example', 'legend']);
 /** HTML attributes from an object; empty or undefined values are left out. */
 const attrs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== false)
   .map(([k, v]) => (typeof v === 'object' ? ` ${k}='${JSON.stringify(v).replace(/&/g, '&amp;').replace(/'/g, '&#39;')}'` : ` ${k}="${esc(v)}"`)).join(''); // objects as JSON in single quotes: data-input='{"width":1200}'
@@ -86,7 +88,7 @@ export function install(liquid, pkg, options = {}) {
   // language, number style and fixed texts of the output: one set per installation, so several languages can live side by side
   api.language = options.language ?? pkg.document.tariff?.defaultLanguage ?? 'en';
   api.F = createFormats({ ...localeOf(api.language), ...(options.format?.thousands !== undefined ? { thousands: options.format.thousands } : {}), ...(options.format?.euro_space !== undefined ? { space: options.format.euro_space } : {}) });
-  api.S = strings(api.language);
+  const S = strings(api.language); api.S = options.prices === undefined ? S : (key, vars) => withoutExample(S(key, vars));
 
   // ---- errors -----------------------------------------------------------------------------------------------------
   /** Handles a business error: counts it, then (by mode) throws it or returns a visible red box. */
@@ -99,6 +101,12 @@ export function install(liquid, pkg, options = {}) {
   };
   /** To call after the rendering: throws one error listing everything that failed (check before the PDF). */
   api.verify = () => { if (api.errors.length) throw new OqfError('render-failed', `${api.errors.length} OQF error(s):\n` + api.errors.map((x) => `  - [${x.function}] ${x.message}`).join('\n'), { errors: api.errors }); };
+  /** The prices of the document (Part 5 §9.3): undefined without an edition, else `sale`, `list` or `none`. */
+  api.prices = options.prices;
+  /** An amount that no reader gave (`manual`, `cell`, `price_text`) is an amount of the supplier: left out with `sale` and `none`, and said. */
+  api.leftOut = []; api.supplierAmount = (text, html) => { if (!['sale', 'none'].includes(api.prices)) return html; api.leftOut.push(String(text)); return ''; };
+  /** Options and values that the dealer leaves out of its documents (Part 5 §3.2). */
+  api.omits = options.omits ?? (() => false);
   api.classFor = (name, params) => classes(options.classes?.[name], params?.class);
 
   api.tools = { esc, classes, attrs, number, euros, per_m2, per_lm, mm, m, percent, FORMATS, normalize, cents, OqfError };
@@ -218,6 +226,7 @@ export function install(liquid, pkg, options = {}) {
             if (val === undefined) { const first = this.parsed.named.find(([, e]) => e === undefined); if (first) { val = yield this.liquid._evalValue(first[0], lctx); delete p[canon(first[0])]; } }
             if (val !== undefined) p[def.positional] = val;
           }
+          if (api.prices === 'none' && AMOUNTS_ONLY.has(name)) { if (def.block !== false) emitter.write(''); return; }
           let html;
           const t0 = performance.now();
           try { html = def.render(p, api); } catch (e) { html = api.fail(e, name, def.block !== false); }

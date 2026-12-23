@@ -1,0 +1,25 @@
+/* The document of a dealer. The colours come from the two that the dealer chose (Part 5 §9.5). */
+:where(.dealer) :where(h1, h2, h3, p) { margin: 0; }
+.dealer address { font-style: normal; } .dealer address span, .dealer address b { display: block; }
+.cover { height: 255mm; display: flex; flex-direction: column; gap: 9mm; }
+.cover__brand { display: flex; justify-content: space-between; align-items: center; gap: 10mm; min-height: 32mm; }
+.cover__first { display: flex; align-items: center; gap: 6mm; } .cover__first img { max-height: 32mm; max-width: 80mm; object-fit: contain; }
+.cover__first strong { display: block; font-size: 19pt; line-height: 1.1; color: var(--oqf-title-color); } .cover__first b { display: block; margin-top: 2mm; font-size: 13pt; } .cover__first span { display: block; margin-top: 1.5mm; font-size: 10pt; color: #595959; }
+.cover__supplier { text-align: right; flex: none; } .cover__supplier span { display: block; font-size: 7.5pt; color: #595959; margin-bottom: 1.5mm; } .cover__supplier img { max-height: 17mm; max-width: 40mm; object-fit: contain; }
+.cover__title { padding: 13mm 12mm; background: var(--oqf-brand-primary); color: var(--oqf-brand-on-primary); border-bottom: 2.5mm solid var(--oqf-brand-secondary); }
+.cover__title h1 { font-size: 30pt; line-height: 1.08; text-wrap: balance; } .cover__title p { margin-top: 4mm; font-size: 14pt; }
+.cover__pictures { flex: 1; min-height: 0; display: flex; gap: 5mm; } .cover__pictures img { flex: 1; min-width: 0; object-fit: contain; border: .7pt solid var(--oqf-brand-line); padding: 4mm; }
+.cover__details { display: flex; justify-content: space-between; gap: 8mm; font-size: 9pt; } .cover__details .small { font-size: 7.5pt; color: #595959; }
+.cover__source { font-size: 7.5pt; color: #595959; border-top: .5pt solid var(--oqf-brand-line); padding-top: 2mm; }
+.contents h2, .prose h2 { font-size: 18pt; color: var(--oqf-title-color); margin-bottom: 5mm; }
+.contents .oqf-toc { max-width: none; margin: 0; padding: 0; list-style: none; } .contents .oqf-toc ol { list-style: none; padding-left: 5mm; font-weight: 400; } .contents .oqf-toc > li { font-weight: 700; margin-top: 2.5mm; } .contents .oqf-toc li li { padding: .5mm 0; border-bottom: .4pt dotted var(--oqf-brand-line); }
+.prose p { margin-bottom: 3mm; max-width: 150mm; } .prose--last { break-before: page; }
+.range__title { background: var(--oqf-brand-primary); color: var(--oqf-brand-on-primary); font-size: 13pt; padding: 2mm 3mm; margin-bottom: 3mm; }
+.dealer--range .range + .range, .dealer--product .range + .range, .dealer--product .item + .item { break-before: page; }
+.item { margin-bottom: 5mm; } .item__head { display: flex; gap: 4mm; align-items: center; margin-bottom: 1.5mm; break-after: avoid; break-inside: avoid; } .item__head img { width: 26mm; height: 18mm; object-fit: contain; } .item__head h3 { font-size: 11.5pt; color: var(--oqf-title-color); }
+.item__ask { font-weight: 700; color: var(--oqf-accent-color); }
+.dealer .oqf-grid__corner { background: var(--oqf-grid-head-bg); color: var(--oqf-brand-on-soft); font-weight: 400; } .dealer .oqf-grid__head, .dealer .oqf-grid__row { color: var(--oqf-brand-on-soft); } .dealer table.oqf-grid th, .dealer table.oqf-grid td { border-color: var(--oqf-brand-line); }
+.dealer .oqf-option__price, .dealer .oqf-option__form .oqf-price { color: var(--oqf-accent-color); } .dealer .oqf-option__form, .dealer .oqf-option__included, .dealer .oqf-grid-figure__legend { color: #595959; }
+.dealer--stripes table.oqf-grid tbody tr:nth-child(even) td, .dealer--stripes table.oqf-options tbody tr:nth-child(even) td { background: var(--oqf-brand-stripe); }
+.omitted { font-size: 8pt; color: #595959; margin-top: 4mm; }
+.watermark { position: fixed; inset: 0; display: grid; place-items: center; font-size: 60pt; font-weight: 700; color: var(--oqf-brand-primary); opacity: .08; transform: rotate(-35deg); }

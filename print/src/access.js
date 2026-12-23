@@ -1,6 +1,7 @@
 // access.js: access to the tariff through the reader (evaluate, effectiveDefinition, choiceValues, labelText).
 // No price is computed here: every amount comes from `reader.evaluate`.
 import { OqfError, normalize, closest, cents, mm } from './text.js';
+import { shownTariff, dealerName } from './names.js';
 
 /** Dimension roles: official name -> names a property can have (identifier or start of label). French names are accepted. */
 export const ROLES = {
@@ -15,7 +16,8 @@ export const roleOf = (id, label) => Object.keys(ROLES).find((r) => ROLES[r].inc
 export const roleNamed = (name) => Object.keys(ROLES).find((r) => ROLES[r].includes(normalize(name))) ?? null;
 
 /** Builds the access object. `L` is the reader module (index.js or browser.js). */
-export function createAccess(pkg, L, opt) {
+export function createAccess(source, L, opt) {
+  const pkg = shownTariff(source, L, { language: opt.language, names: opt.names }); // definitions and labels; the evaluations ask `source`
   const doc = pkg.document;
   const defaultLanguage = doc.tariff?.defaultLanguage ?? 'en';
   const language = opt.language ?? defaultLanguage;
@@ -83,6 +85,7 @@ export function createAccess(pkg, L, opt) {
     if (!v.row || !table?.key || typeof vf.label !== 'string' || !pkg.catalogues || typeof L.fallbackChain !== 'function') return null;
     const esc = (x) => String(x).replace(/~/g, '~0').replace(/\./g, '~1');
     const key = `tables.${vf.table}.rows.${esc(v.row[table.key])}.${vf.label}`;
+    const mine = dealerName(opt.names, key, L, language, defaultLanguage, doc.tariff?.languages); if (mine !== null) return mine;
     for (const tag of L.fallbackChain(language, defaultLanguage)) { const t = pkg.catalogues.get(String(tag).toLowerCase(), key); if (t !== undefined) return t; }
     return null;
   };
@@ -190,7 +193,7 @@ export function createAccess(pkg, L, opt) {
     const key = pid + '|' + inputKey(values);
     if (evalMemo.has(key)) return evalMemo.get(key);
     const { components, ...own } = values; // `components` is the reader's input for the components (see componentsInput), not a property
-    const res = L.evaluate(pkg, { product: pid, values: own, ...(components ? { components } : {}), ...(opt.language ? { language: opt.language } : {}) });
+    const res = L.evaluate(source, { product: pid, values: own, ...(components ? { components } : {}), ...(opt.language ? { language: opt.language } : {}) });
     const ok = res.status === 'ok' && !(res.rejected?.length) && res.unitTotal != null;
     const r = { res, ok, amount: ok ? String(res.unitTotal) : null };
     if (keep) evalMemo.set(key, r);

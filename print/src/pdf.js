@@ -17,9 +17,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ENGINES = ['chrome', 'gotenberg', 'paged'];
 export const LIBS_DIR = path.join(HERE, '..', 'libs');
 
-/** Path of a Chrome / Chromium executable: OQF_CHROME, else the usual places; null when none. */
+/** Path of a Chrome, Chromium or Edge executable (the same engine): OQF_CHROME, else the usual places; null when none. Windows always has Edge. */
 export function findChrome() {
-  const candidates = [process.env.OQF_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].filter(Boolean);
+  const candidates = [process.env.OQF_CHROME, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/microsoft-edge'].filter(Boolean);
   return candidates.find((c) => fs.existsSync(c)) ?? null;
 }
 /** URL of the Gotenberg service: the argument, else GOTENBERG_URL; null when none (the tool never guesses). */
@@ -69,7 +70,8 @@ async function withChrome({ root, blocked }, job) {
   const exe = findChrome();
   if (!exe) throw new Error('Chrome was not found: install it or set OQF_CHROME');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'oqf-chrome-'));
-  const proc = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, ...NETWORK_OFF_FLAGS, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // a printing Chrome has no password to keep: it never opens the keychain of the user (which could ask a question that nobody sees)
+  const proc = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--use-mock-keychain', '--password-store=basic', '--remote-debugging-port=0', `--user-data-dir=${profile}`, ...NETWORK_OFF_FLAGS, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let ws;
   try {
     // Chrome prints "DevTools listening on ws://..." on stderr: the port is chosen by the system (several runs never collide)

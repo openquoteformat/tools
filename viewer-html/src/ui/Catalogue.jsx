@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './icons.jsx';
 import { Thumb, Empty, Money, useApp } from './common.jsx';
 import { imageOf } from '../model.js';
+import { Star } from './MySettings.jsx';
 import { t, tp } from '../i18n.js';
 
 const count = (r) => r.products.length + r.ranges.reduce((a, x) => a + count(x), 0);
@@ -39,6 +40,7 @@ function ProductCard({ p, onPick, via }) {
   const [shot, setShot] = useState(null);
   useEffect(() => { let on = true; if (!img) Promise.resolve(thumb3d(p.id)).then((u) => { if (on && u) setShot(u); }); return () => { on = false; }; }, [p.id, img, thumb3d]);
   return (
+    <div className="pcard-wrap">
     <button className={`pcard${p.mode === 'block' ? ' is-blocked' : ''}`} data-card onClick={() => onPick(p.id)}>
       <Thumb src={img ? mediaSrc(img) : shot} svg={shot ? null : pict} label={p.label} className="thumb--card" alt="" />
       <span className="pcard__text">
@@ -60,6 +62,8 @@ function ProductCard({ p, onPick, via }) {
         <span className="pcard__go">{t('cat.configure')} <Icon name="chevron" size={14} /></span>
       </span>
     </button>
+    <Star id={p.id} label={p.label} className="star--card" />
+    </div>
   );
 }
 
@@ -87,6 +91,7 @@ function RangeCard({ r, onOpen }) {
 }
 
 export function Tree({ ranges, path, setPath, unranged, onPick, current }) {
+  const { mine } = useApp();
   const walk = (list, prefix) => list.map((r) => {
     const here = [...prefix, r.id];
     const open = path.length >= here.length && here.every((x, i) => path[i] === x);
@@ -100,7 +105,7 @@ export function Tree({ ranges, path, setPath, unranged, onPick, current }) {
         {open && (r.ranges.length > 0 || r.products.length > 0) && (
           <ul>
             {walk(r.ranges, here)}
-            {r.products.map((p) => <li key={p.id}><button className={`tree__item tree__item--product${current === p.id ? ' is-active' : ''}`} onClick={() => onPick(p.id)}><span>{p.label}</span></button></li>)}
+            {r.products.map((p) => <li key={p.id}><button className={`tree__item tree__item--product${current === p.id ? ' is-active' : ''}`} onClick={() => onPick(p.id)}><span>{p.label}</span>{mine.marks.favorites.has(p.id) && <Icon name="star" size={13} className="tree__star" />}</button></li>)}
           </ul>
         )}
       </li>
@@ -115,7 +120,7 @@ export function Tree({ ranges, path, setPath, unranged, onPick, current }) {
 }
 
 export function Catalogue({ catalogue, path, setPath, query, setQuery, results, onPick, unranged }) {
-  const { summary } = useApp();
+  const { mine } = useApp();
   const { node, trail } = useMemo(() => find(catalogue.ranges, path), [catalogue, path]);
   const grid = useGridKeys();
   const inRanges = new Set();
@@ -123,6 +128,8 @@ export function Catalogue({ catalogue, path, setPath, query, setQuery, results, 
   collect(catalogue.ranges);
   const free = catalogue.products.filter((p) => !inRanges.has(p.id));
   const atRoot = path.length === 0;
+  // the favourites of the dealer come first: all of them at the root, those of a range in the range
+  const favourites = catalogue.products.filter((p) => mine.marks.favorites.has(p.id)), first = (l) => [...l.filter((p) => mine.marks.favorites.has(p.id)), ...l.filter((p) => !mine.marks.favorites.has(p.id))];
   return (
     <div className="catalogue">
       <div className="catalogue__bar">
@@ -146,8 +153,9 @@ export function Catalogue({ catalogue, path, setPath, query, setQuery, results, 
       ) : (
         <div className="grid" ref={grid.ref} onKeyDown={grid.onKeyDown}>
           {node.description && !atRoot && <p className="grid__intro">{node.description}</p>}
+          {atRoot && favourites.length > 0 && <><p className="grid__title grid__title--fav"><Icon name="star" size={16} />{tp('my.favorites', favourites.length)}</p>{favourites.map((p) => <ProductCard key={`f-${p.id}`} p={p} onPick={onPick} />)}<p className="grid__title">{t('my.everything')}</p></>}
           {(atRoot ? catalogue.ranges : node.ranges).map((r) => <RangeCard key={r.id} r={r} onOpen={(id) => setPath([...path, id])} />)}
-          {(atRoot ? free : node.products).map((p) => <ProductCard key={p.id} p={p} onPick={onPick} />)}
+          {first(atRoot ? free : node.products).map((p) => <ProductCard key={p.id} p={p} onPick={onPick} />)}
           {!(atRoot ? catalogue.ranges.length + free.length : node.ranges.length + node.products.length) && <Empty icon="folder" title={t('cat.nothingHere')}>{t('cat.nothingHereBody')}</Empty>}
         </div>
       )}

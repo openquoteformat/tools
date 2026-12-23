@@ -30,7 +30,7 @@ export function installFunctions(api) {
   api.optionInline = (p, c) => optionInline(api, p, c);
   /** Label of a quantity (a computed value or a property) without its unit: "Area (m²)" -> "area". */
   api.quantityLabel = (pid) => (id) => { const x = T.def(pid).computed.find((y) => y.id === id) ?? T.def(pid).properties.find((y) => y.id === id); return x?.label ? T.lib(x.label).replace(/\s*\(.*\)\s*$/, '').toLowerCase() : null; };
-  api.words = (pid) => ({ F, S, quantityLabel: api.quantityLabel(pid) });
+  api.words = (pid) => ({ F, S, quantityLabel: api.quantityLabel(pid), sale: api.prices === 'sale' ? { percent: api.options.samePercent === true } : null });
 
   // ---- filters: find ----
   api.filter('product', (v) => productObject(T, T.product(v)));
@@ -90,7 +90,7 @@ export function installFunctions(api) {
     if (p.property === undefined || p.property === true) return productSupplements(api, p, target); // without property: every supplement of the product
     const prop = T.property(target.pid, p.property ?? '');
     if (prop.type !== 'choice') throw new OqfError('property-without-values', `${target.pid}.${prop.id} is not a choice`);
-    const values = T.valuesOf(prop).filter((v) => !listOf(p.include).length || listOf(p.include).includes(v.id)).filter((v) => !listOf(p.exclude).includes(v.id)).slice(0, p.limit ? Number(p.limit) : undefined);
+    const values = T.valuesOf(prop).filter((v) => !listOf(p.include).length || listOf(p.include).includes(v.id)).filter((v) => !listOf(p.exclude).includes(v.id) && !api.omits(target.pid, prop.id, v.id)).slice(0, p.limit ? Number(p.limit) : undefined);
     const given = api.input('options', p, target), rows = values.map((v) => `<tr>${optionState(api, p, { product: target.info, prop, value: v }, 'td', given).joined}</tr>`).join('');
     const cols = Number(p.columns) > 1 ? ` style="column-count:${Number(p.columns)}"` : '';
     return `<table class="${O.classes('oqf-options', api.classFor('options', p))}" data-oqf="options"${cols}><caption>${O.esc(p.title ?? T.lib(prop.label))}</caption><tbody>${rows}</tbody></table>`;
@@ -219,6 +219,7 @@ export function optionState(api, p, c, as = 'span', given = null) {
       tail = wrap('oqf-option__price oqf-price', O.esc(text), O.attrs({ 'data-product': pid, 'data-input': api.ordered(pid, { ...base, [c.prop.id]: c.value.id }), 'data-amount': r.amount, 'data-line': r.difference ? undefined : c.prop.id, 'data-versus': r.difference ? api.ordered(pid, base) : undefined, 'data-versus-line': r.difference ? r.offset : undefined }));
     }
   } else tail = wrap('oqf-option__form', O.esc(f.text)); // no dimensions: only the form of the price is described
+  if (api.prices === 'none') return { label, swatchLabel, tail: '', joined: label }; // no amount, and no element that would hold one (Part 5 §9.3)
   const limit = c.value.raw?.allowedWhen != null ? S('limited') : Array.isArray(c.prop.default) && c.prop.default.some((d) => d?.when !== undefined && d.value === c.value.id) ? S('imposed') : null;
   if (limit && /class="oqf-option__(included|price)/.test(tail)) tail = tail.replace(/<\/(span|td)>$/, `<small class="oqf-option__limit"> (${O.esc(limit)})</small></$1>`);
   return { label, swatchLabel, tail, joined: as === 'td' ? label + tail : `${label} ${tail}` };
@@ -240,10 +241,10 @@ function productSupplements(api, p, target) {
   const axisProps = new Set((mod.grid ? [mod.grid] : (mod.branches ?? []).map((b) => b.grid)).flatMap((g) => g.axes).map((a) => a.prop).filter(Boolean));
   const include = listOf(p.include), exclude = listOf(p.exclude), max = Number(p.max_values ?? 40), blocks = [], given = api.input('options', p, target);
   for (const prop of T.def(pid).properties) {
-    if (axisProps.has(prop.id) || roleOf(prop.id, T.lib(prop.label)) || (include.length && !include.includes(prop.id)) || exclude.includes(prop.id)) continue;
+    if (axisProps.has(prop.id) || roleOf(prop.id, T.lib(prop.label)) || (include.length && !include.includes(prop.id)) || exclude.includes(prop.id) || api.omits(pid, prop.id)) continue;
     const title = T.lib(prop.label);
     if (prop.type === 'choice') {
-      const vals = T.valuesOf(prop);
+      const vals = T.valuesOf(prop).filter((v) => !api.omits(pid, prop.id, v.id));
       if (!vals.some((v) => v.price !== undefined)) continue;
       if (vals.length > max && !include.includes(prop.id)) { blocks.push(`<p class="oqf-options__note"><b>${O.esc(title)}</b>: ${vals.length} values (full list: tag options with property).</p>`); continue; }
       const rows = vals.map((v) => `<tr>${optionState(api, p, { product: target.info, prop, value: v }, 'td', given).joined}</tr>`).join('');

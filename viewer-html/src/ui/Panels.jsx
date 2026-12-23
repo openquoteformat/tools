@@ -50,7 +50,7 @@ export function Cases({ report, onLoad }) {
 }
 
 export function Translations() {
-  const { tariff, summary } = useApp();
+  const { baseTariff: tariff, summary } = useApp(); // the texts of the supplier, without the names of the dealer
   const tags = useMemo(() => { // the declared languages, then catalogue tags not already there (tags compare without case)
     const seen = new Set(summary.languages.map((t) => t.toLowerCase()));
     return [...summary.languages, ...(tariff.catalogues.tags?.() ?? []).filter((t) => !seen.has(t))];

@@ -104,6 +104,10 @@ const text = describe(tariff.document.products.p, 'simple', 'en', tariff);
 const patch = diffVisual(previousResult, nextResult);       // [{ op, path: '/visual/...', value? }]
 ```
 
+### The edition of a dealer (Part 5, draft 0.4)
+
+`validateEdition(edition, tariff?)` and `validateDealerSettings(settings)` check the two documents; an error carries the number of its rule. `signatureOf({ tariff, conditions, declaration, company, signature })` says who may sign, `whiteLabelOf(conditions, date)` what the supplier decided for this dealer. `dealerName(names, key, language, defaultLanguage, languages)` gives the name of the dealer for a text, `markedBy(edition, tariff)` its favourites and what it leaves out, `packageEdition({ manifest, paths, read })` the edition inside a package given to somebody. None of them computes a price, and an evaluation never reads an edition.
+
 ## Browser
 
 `src/browser.js` (package export `@openquoteformat/reader/browser`) is the same API without the file system: `loadTariff(parsedObject, { readInclude? })`, `evaluate`, `describe`, `diffVisual`, `validateTariff`, `runCases`, `effectiveDefinition`, `choiceValues`, `labelText`, and the compiled mode (`compileTariff`, `serializeCompiled`, `loadCompiled`...). It reaches no `node:` module (a test checks it), so a page can import it directly. Loading from a path, package integrity checks and `verdict` stay in the Node entry.

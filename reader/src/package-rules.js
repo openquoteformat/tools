@@ -60,10 +60,11 @@ export function moduleProblems(manifest, { hasFolder, hasFile, unlisted }) {
   const problems = [], modules = manifest.modules;
   if (modules !== undefined && (!Array.isArray(modules) || modules.some((m) => typeof m !== 'string'))) problems.push({ path: 'manifest.json.modules', message: 'modules must be an array of module names' });
   else if (Array.isArray(modules)) for (const m of new Set(modules)) if (modules.indexOf(m) !== modules.lastIndexOf(m)) problems.push({ path: 'manifest.json.modules', message: `the module "${m}" is listed more than once` });
-  for (const name of manifest.oqf === '0.2' ? ['print'] : ['print', 'factory']) {
+  // `edition` (Part 5) is the module of a dealer: it may be added to a package of any version that has `modules`
+  for (const [name, file] of [['print', 'print/manifest.json'], ...(manifest.oqf === '0.2' ? [] : [['factory', 'factory/manifest.json']]), ['edition', 'edition/edition.json']]) {
     const declared = Array.isArray(modules) && modules.includes(name);
     if (hasFolder(name) && !declared) problems.push({ path: 'manifest.json.modules', message: `the package has a folder ${name}/ and does not list "${name}" in modules` });
-    if (declared && !hasFile(`${name}/manifest.json`)) problems.push({ path: `${name}/manifest.json`, message: `the package lists "${name}" in modules and has no ${name}/manifest.json` });
+    if (declared && !hasFile(file)) problems.push({ path: file, message: `the package lists "${name}" in modules and has no ${file}` });
     for (const path of unlisted) if (path.startsWith(`${name}/`)) problems.push({ path, message: `a file of ${name}/ must be listed in manifest.json files` });
   }
   return problems;

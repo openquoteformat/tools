@@ -5,11 +5,12 @@ import path from 'node:path';
 const HELP = `usage: oqf print <command> ...
   build   <package> [model] [--paper "A4 landscape"] [--out dir] [--language fr] [--images file.json] [--page page.md] [--rights enforce|warn|off]
           [--scope tariff|range|product|options|selection] [--product id] [--range id] [--market code] [--tax excl|incl] [--selection json|file]
+          [--settings dealer-settings.json] [--edition edition.json|none] [--conditions conditions.json ...]   the documents of a dealer (Part 5): sale prices, names, signature
           -> HTML + images + report.json (no price is computed here: the reader computes them)
   pdf     <dir|file.html> [--engine chrome|gotenberg|paged] [--gotenberg <url>] [--out file.pdf] [--pdfa]
           -> PDF (two passes when the page numbers of a table of contents are needed). Default engine: chrome.
           A folder with pages.json (one HTML per page, possibly in different formats) is rendered page by page and merged.
-  check   <package> <dir|file.html> [--pdf file.pdf ...] [--language fr]
+  check   <package> <dir|file.html> [--pdf file.pdf ...] [--language fr] [--settings ...] [--edition ...] [--conditions ...]
           -> replay of every amount by the reader, amounts found in each PDF, links, pages. Exit code 3 on any gap.
   validate <package folder> [--model id]   rules P1-P9 of the print module (Part 3 §15), exit code 3 on a violation
   preview <package> [--port 8200]   live preview of Markdown pages
@@ -27,6 +28,8 @@ function parse(args) {
 }
 /** One line for a request that the rendering refused (rule P2). */
 const blockedLine = (b) => `P2  blocked request (${b.type}${b.part ? `, ${b.part}` : ''}): ${b.url}`;
+/** The documents of a dealer named on the command line. */
+const dealerArgs = (opt, one) => { const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8')); return { edition: one('edition') === 'none' ? false : one('edition') ? json(one('edition')) : undefined, settings: one('settings') ? json(one('settings')) : undefined, conditions: opt.conditions?.map(json) }; };
 const htmlOf = (src) => (fs.statSync(src).isDirectory() ? ['price-list.html', 'index.html'].map((f) => path.join(src, f)).find(fs.existsSync) ?? fs.readdirSync(src).filter((f) => f.endsWith('.html')).map((f) => path.join(src, f))[0] : src);
 
 /** Runs a command; returns the exit code (0 ok, 1 usage or failure, 2 build errors or blocked requests, 3 check gap). */
@@ -37,8 +40,9 @@ export async function run(argv, log = console.log) {
       const { build } = await import('./build.js');
       const [pkg, model] = pos; if (!pkg) throw new Error('build <package> [<model folder>|<model id>]');
       const out = path.resolve(one('out', 'out')), images = one('images') ? JSON.parse(fs.readFileSync(one('images'), 'utf8')) : undefined;
-      const r = await build({ package: path.resolve(pkg), model: model && fs.existsSync(model) ? path.resolve(model) : model, paper: one('paper'), language: one('language'), out, images, page: one('page'), rights: one('rights', 'enforce'), scope: one('scope'), product: one('product'), range: one('range'), market: one('market'), tax: one('tax'), selection: one('selection') });
+      const r = await build({ ...dealerArgs(opt, one), package: path.resolve(pkg), model: model && fs.existsSync(model) ? path.resolve(model) : model, paper: one('paper'), language: one('language'), out, images, page: one('page'), rights: one('rights', 'enforce'), scope: one('scope'), product: one('product'), range: one('range'), market: one('market'), tax: one('tax'), selection: one('selection') });
       log(`${r.file}${r.parts.length > 1 ? ` (+${r.parts.length - 1} pages, pages.json)` : ''}: ${r.report.amounts} amounts, images ${r.report.images.placed} placed (${r.report.images.distinct} distinct), ${r.report.images.missing} missing, ${r.report.errors.length} error(s)`);
+      for (const n of r.report.edition?.notes ?? []) log(`edition: ${n.rule ? `rule ${n.rule}: ` : ''}${n.message}`);
       return r.report.errors.length ? 2 : 0;
     }
     if (cmd === 'pdf') {
@@ -72,10 +76,10 @@ export async function run(argv, log = console.log) {
       if (fs.statSync(src).isDirectory() && fs.existsSync(path.join(src, 'pages.json'))) { // a page model: every page is checked (the PDFs given are searched for the amounts of each page)
         const reports = []; let ok = true, list = JSON.parse(fs.readFileSync(path.join(src, 'pages.json'), 'utf8'));
         const { documentPapers } = await import('./check.js'), papers = [...new Set(list.flatMap((p) => [...documentPapers(fs.readFileSync(path.resolve(src, p.html), 'utf8'))]))]; // a merged PDF holds the papers of all its pages
-        for (const p of list) { const r = await check({ package: path.resolve(pkg), html: path.resolve(src, p.html), pdfs, language: one('language'), papers }); ok = ok && r.ok; reports.push({ page: p.id, ...r.report }); }
+        for (const p of list) { const r = await check({ ...dealerArgs(opt, one), package: path.resolve(pkg), html: path.resolve(src, p.html), pdfs, language: one('language'), papers }); ok = ok && r.ok; reports.push({ page: p.id, ...r.report }); }
         log(JSON.stringify(reports, null, 1)); for (const p of reports) for (const b of p.resources.blocked) log(blockedLine({ ...b, part: p.page })); log(ok ? 'check: OK' : 'check: GAPS FOUND'); return ok ? 0 : 3;
       }
-      const r = await check({ package: path.resolve(pkg), html: path.resolve(htmlOf(src)), pdfs, language: one('language') });
+      const r = await check({ ...dealerArgs(opt, one), package: path.resolve(pkg), html: path.resolve(htmlOf(src)), pdfs, language: one('language') });
       log(JSON.stringify(r.report, null, 1)); for (const b of r.report.resources.blocked) log(blockedLine(b)); for (const w of r.report.warnings) log(`warning: ${w}`); log(r.ok ? 'check: OK' : 'check: GAPS FOUND');
       return r.ok ? 0 : 3;
     }

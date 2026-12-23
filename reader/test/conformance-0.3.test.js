@@ -39,6 +39,8 @@ const ACTIONS = {
   },
 };
 
+/** Cases whose only fault was a version that this reader now knows. */
+const KNOWN_SINCE = ['agreements/refused/version-0.4', 'conditions/refused/version-0.4', 'orders/refused/version-0.4', 'packages/refused/unknown-catalogue-version'];
 let count = 0;
 for (const kind of ['packages', 'conditions', 'agreements', 'orders']) {
   for (const side of ['valid', 'refused']) {
@@ -50,6 +52,8 @@ for (const kind of ['packages', 'conditions', 'agreements', 'orders']) {
       count++;
       test(`conformance 0.3 ${kind}/${side}/${name}`, () => {
         const run = () => ACTIONS[expect.action](dir);
+        // a document marked 0.4 was of an unknown version for a reader of 0.3; a reader of 0.4 reads it (spec/conformance/0.4/README.md)
+        if (KNOWN_SINCE.includes(`${kind}/${side}/${name}`)) return assert.doesNotThrow(run);
         if (side === 'refused') return assert.throws(run);
         const res = run();
         if (expect.notes) assert.ok(res.notes.length > 0, 'a note is expected');

@@ -11,8 +11,12 @@ import { checkCatalogue } from './translations.js';
 import { buildIndex } from './keys.js';
 
 /** The specification versions this reader reads, for every document (Part 0, section 5); any other is refused. */
-export const OQF_VERSIONS = ['0.1', '0.2', '0.3'];
+export const OQF_VERSIONS = ['0.1', '0.2', '0.3', '0.4'];
+/** The decisions of a supplier on the use of its name by a dealer (Part 5, section 5.2). */
+export const WHITE_LABEL = ['forbidden', 'allowed', 'required'];
 export const isKnownVersion = (v) => OQF_VERSIONS.includes(v);
+/** True when a known version is `since` or later: what a version brought holds in the next ones. */
+export const isSince = (v, since) => isKnownVersion(v) && OQF_VERSIONS.indexOf(v) >= OQF_VERSIONS.indexOf(since);
 /** For the messages: "0.1", "0.2" or "0.3". */
 export const VERSION_NAMES = OQF_VERSIONS.map((v) => `"${v}"`).join(', ').replace(/, ([^,]*)$/, ' or $1');
 

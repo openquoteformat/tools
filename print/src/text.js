@@ -15,8 +15,10 @@ export class OqfError extends Error {
 export const LOCALES = {
   fr: { thousands: '\u202f', decimal: ',', space: '\u00a0', lm: 'ml' },
   en: { thousands: ',', decimal: '.', space: '\u00a0', lm: 'lm' },
+  de: { thousands: '.', decimal: ',', space: '\u00a0', lm: 'lfm' },
+  nl: { thousands: '.', decimal: ',', space: '\u00a0', lm: 'lm' },
 };
-/** The style of a language ("fr", "fr-BE", "en-GB", "de"): French styles for French, the English style otherwise. */
+/** The style of a language ("fr", "fr-BE", "en-GB", "de"): the English style for a language that is not listed. */
 export const localeOf = (language) => LOCALES[String(language ?? 'fr').slice(0, 2).toLowerCase()] ?? LOCALES.en;
 let DEFAULT_LOCALE = LOCALES.fr;
 /** Document number format of the module-level functions: `thousands` ('' prints "1242,50" like many paper lists) and `euro_space`. No argument: the defaults. */

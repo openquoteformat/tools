@@ -10,7 +10,12 @@ import { readFieldSpecs } from './fields.js';
 import { assertFieldSpec, missingFieldRights } from './fieldspec.js';
 import { configureFormat, paperFormat } from './print.js';
 import { pageVars, normaliseTheme } from './theme.js';
+import { dealerCharge, prepareEdition, namesToFind, namesLeft } from './edition.js';
+import { optionValues, optionProblems } from './options.js';
+import { brandColors } from './colors.js';
+import { dealerWords } from './strings.js';
 
+const paragraphs = (x) => String(x ?? '').split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, '..');
 export const BUILTIN_MODELS = path.join(ROOT, 'models');
@@ -82,6 +87,32 @@ export function loadPrintModel(pkgDir, id, { variant = (f) => f, guard = reading
 /** Relative addresses of a style sheet (`url(fonts/a.woff2)`): those that stay inside the package (no scheme, no `..`, no `data:`). */
 const relativeUrls = (css) => [...css.matchAll(/url\(\s*(["']?)([^)"']+)\1\s*\)/g)].map((m) => m[2].trim()).filter((u) => !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u) && !u.split(/[\\/]/).includes('..'));
 
+/** The documents of a dealer for a package (Part 5), prepared; null when there is none, or when `edition` is false. The edition inside a package given to somebody is used when the caller gives none. */
+export async function dealerOf({ pkgPath, edition, settings, conditions, company, date }) {
+  if (edition === false) return null;
+  const reader = await loadReader(), folder = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory();
+  let inside = null;
+  if (folder && fs.existsSync(path.join(pkgPath, reader.EDITION_FILE))) {
+    const paths = fs.readdirSync(pkgPath, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(pkgPath, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join('/'));
+    const g = reader.packageEdition({ manifest: readJson(path.join(pkgPath, 'manifest.json')), paths, read: (p) => readJson(path.join(pkgPath, p)) });
+    if (g.problems.length) throw new Error(`rule ${g.problems[0].rule}: ${g.problems[0].path}: ${g.problems[0].message}`);
+    inside = g.edition;
+  }
+  if (!edition && !settings && !inside) return null;
+  const pkg = reader.loadTariff(pkgPath), own = settings?.editions?.[pkg.document.tariff.id];
+  return { pkg, ...prepareEdition({ edition: edition ?? own ?? inside ?? undefined, settings, conditions, company, pkg, reader, date, contentSha256: reader.tariffContentSha256(pkgPath) }) };
+}
+
+/** The names of the options and values left out of the products printed, for the sentence of rule E5. */
+function omittedNames(api, dealer) {
+  const T = api.tariff, out = new Set();
+  for (const pid of dealer.products) for (const pr of T.def(pid).properties) {
+    if (dealer.marks.omits(pid, pr.id)) out.add(T.lib(pr.label));
+    else if (pr.type === 'choice') for (const v of T.valuesOf(pr)) if (dealer.marks.omits(pid, pr.id, v.id)) out.add(`${T.lib(pr.label)}: ${v.label}`);
+  }
+  return [...out];
+}
+
 /** The paper of a Markdown page: its front matter `paper`, else `page` (a named page of the manifest, or a paper token), else the paper of the model. */
 function pagePaper(meta, modelPaper, manifest) {
   if (meta.paper) return meta.paper;
@@ -95,10 +126,22 @@ function pagePaper(meta, modelPaper, manifest) {
  * paper, listed in `pages.json` (the series that `oqf print pdf` converts apart and merges). The language variants of print/locales/ are used for
  * every file read (§6.6). Fonts and images that the style sheets name with a relative `url()` are copied next to the HTML.
  * @param {object} o { package, model, paper, out, language, scope, product, range, market, tax, selection (what is chosen, §5.5: `scope`, a product id, a range id, a market, `excl`|`incl`, an input as JSON text or a file), images (overrides settings.images), page (a .md file overriding settings.template),
+ *   edition, settings, conditions, company, date: the documents of a dealer (Part 5): its edition for this tariff, else its settings file, which holds them all; `edition: false` prints the package as the supplier made it, even when somebody added an edition to it,
  *   rights: 'enforce' (default: a template that calls a function the model has no right for is refused, rule P8) | 'warn' | 'off' }
  * @returns {Promise<{ html: string, report: object, settings: object, paper: object, file: string, parts: object[] }>} `html` and `file` are those of the first part
  */
-export async function build({ package: pkgPath, model, paper, out, language, images: imagesOverride, page, rights: rightsMode = 'enforce', scope: scopeOpt, product: productOpt, range: rangeOpt, market: marketOpt, tax: taxOpt, selection: selectionOpt, liquid: liquidOptions }) {
+export async function build({ package: pkgPath, model, paper, out, language, images: imagesOverride, page, rights: rightsMode = 'enforce', scope: scopeOpt, product: productOpt, range: rangeOpt, market: marketOpt, tax: taxOpt, selection: selectionOpt, liquid: liquidOptions, edition: editionOpt, settings: dealerSettings, conditions, company, date = new Date().toLocaleDateString('sv-SE') }) {
+  const dealer = await dealerOf({ pkgPath, edition: editionOpt, settings: dealerSettings, conditions, company, date });
+  if (dealer) { // the choices of the edition; what the caller asks for wins
+    language ??= dealer.edition.print?.language ?? dealer.pkg.document.tariff.defaultLanguage; // never the language of the built-in model
+    model ??= dealer.edition.print?.model;
+    const own = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() && hasPrintModule(pkgPath) && readJson(path.join(pkgPath, 'print', 'manifest.json')).models.some((m) => m.id === model);
+    if (!own && !(model && fs.existsSync(model))) { // a model of the package, else one of the program (Part 5 §3.3)
+      const mine = model && /^[\w-]+$/.test(model) && fs.existsSync(path.join(BUILTIN_MODELS, model, 'settings.json')) ? model : 'dealer';
+      if (model && mine !== model) dealer.notes.push({ code: 'model', message: `the print model "${model}" is unknown: the model "dealer" is used` });
+      model = path.join(BUILTIN_MODELS, mine);
+    }
+  }
   const pkgFolder = fs.existsSync(pkgPath) && fs.statSync(pkgPath).isDirectory() ? path.resolve(pkgPath) : null;
   const isModule = pkgFolder && hasPrintModule(pkgFolder) && !(model && fs.existsSync(model));
   const printDir = isModule ? path.join(pkgFolder, 'print') : null;
@@ -153,8 +196,15 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
     resolve: (root, file, ext) => { const f = path.resolve(root, path.extname(file) ? file : file + ext); if ((path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) && fs.existsSync(f)) guard.check(f); return f; },
     sep: '/', contains, containsSync: contains, dirname: path.dirname,
   };
-  const node = await open(pkgPath, { language: language ?? settings.language, format: settings.format ?? {}, media, localImage, otherPackages: Object.fromEntries(Object.entries(settings.packages ?? {}).map(([k, v]) => [k, guard.file(path.resolve(settings._dirs[0], v))])), liquid: { root: roots, extname: '.liquid', fs: nodeFs, relativeReference: false, ...(liquidOptions ?? {}) } });
+  const charges = new Set(); // filled once the tariff is open: the charges of the supplier to its dealer, which a customer does not read
+  const forEdition = dealer ? { pkg: dealer.pkg, evaluator: dealer.reader, names: dealer.names, prices: dealer.prices, samePercent: dealer.percent, omits: (p, id, value) => charges.has(`${p}.${id}`) || dealer.marks.omits(p, id, value), products: dealer.products, hideSupplier: !dealer.brand.supplier } : {};
+  const node = await open(pkgPath, { ...forEdition, language: language ?? settings.language, format: settings.format ?? {}, media, localImage, otherPackages: Object.fromEntries(Object.entries(settings.packages ?? {}).map(([k, v]) => [k, guard.file(path.resolve(settings._dirs[0], v))])), liquid: { root: roots, extname: '.liquid', fs: nodeFs, relativeReference: false, ...(liquidOptions ?? {}) } });
   const { api, liquid } = node;
+  if (dealer && dealer.prices !== 'list') {
+    const names = new Set(); for (const pid of dealer.products) for (const pr of api.tariff.def(pid).properties) if (dealerCharge(pr)) { charges.add(`${pid}.${pr.id}`); names.add(api.tariff.lib(pr.label)); }
+    if (names.size) dealer.notes.push({ code: 'dealer-charges', message: `not printed, a charge to the dealer that has no sale price: ${[...names].join(', ')}` });
+  }
+  liquid.registerFilter('css_string', (s) => String(s ?? '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/["\\<>\n\r]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)); // a text inside a CSS string
   assertPrintableCurrency(node.pkg.document); // with or without print/ (rule P7)
   api.options.images = merge(settings.images ?? {}, imagesOverride ?? {});
   api.options.defaultInput = settings.default_input ?? {};
@@ -187,8 +237,30 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
     if (!fs.existsSync(d)) continue;
     for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.json')).sort()) data[f.replace(/\.json$/, '')] = json(path.join(d, f));
   }
-  const tariffDoc = node.pkg.document.tariff, docTitle = tariffDoc?.label ? api.tariff.lib(tariffDoc.label) : tariffDoc.id;
+  const tariffDoc = api.tariff.doc.tariff, docTitle = tariffDoc?.label ? api.tariff.lib(tariffDoc.label) : tariffDoc.id;
   const lang = language ?? settings.language ?? tariffDoc?.defaultLanguage ?? 'en';
+  // what an edition gives to the templates (Part 5 §9.2); without one, the default values of the options and the supplier alone
+  const problems = optionProblems(settings); if (problems.length) throw new Error(`rule P6: settings.json: ${problems[0].path}: ${problems[0].message}`);
+  const reader = await loadReader(), lookup = (texts) => reader.dealerName(Object.fromEntries(Object.entries(texts).map(([t, x]) => [t, { x }])), 'x', lang, tariffDoc?.defaultLanguage ?? 'en', tariffDoc?.languages) ?? '';
+  const chosen = optionValues(settings, dealer?.edition.print, lookup, lang);
+  if (dealer && chosen.unused.length) dealer.notes.push({ code: 'options', message: `options that the model does not take: ${chosen.unused.join(', ')}` });
+  const omitted = dealer ? omittedNames(api, dealer) : [];
+  const lines = (x) => String(x ?? '').split('\n').map((s) => s.trim()).filter(Boolean), activity = dealer?.company?.activity;
+  const forTemplates = {
+    options: chosen.values, omitted,
+    brand: dealer ? dealer.brand : { supplier: true, dealer: false, network: null, name: node.pkg.document.supplier?.name ?? '', logo: '' },
+    company: dealer?.company ? { ...dealer.company, activity: typeof activity === 'object' ? lookup(activity) : activity ?? '', lines: [...lines(dealer.company.address), dealer.company.phone, dealer.company.email, dealer.company.website].filter(Boolean), legal: (dealer.company.legal ?? []).map((l) => (typeof l.label === 'object' ? { ...l, label: lookup(l.label) } : l)) } : null,
+    source: dealer ? dealer.source : { version: tariffDoc.version, validFrom: tariffDoc.validFrom ?? null, validTo: tariffDoc.validTo ?? null, printed: date, reference: reader.tariffContentSha256(pkgPath).slice(0, 8) },
+    prices: dealer ? dealer.prices : 'list',
+    ...dealerWords(lang, dealer?.source ?? { version: tariffDoc.version, reference: '' }), supplier_lines: dealer && !dealer.brand.supplier ? [] : ['address', 'phone', 'email', 'website'].flatMap((k) => lines(node.pkg.document.supplier?.[k])),
+    introduction_paragraphs: paragraphs(chosen.values.introduction), terms_paragraphs: paragraphs(chosen.values.terms),
+  };
+  if (dealer?.colors) { const c = brandColors({ primary: dealer.colors.primary ?? settings.theme?.['--oqf-brand-primary'] ?? '#0b5aa2', secondary: dealer.colors.secondary ?? settings.theme?.['--oqf-brand-secondary'] ?? '#c2571a' }); css += `\n:root {\n${Object.entries(c.variables).map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}`; for (const x of c.changed) dealer.notes.push({ code: 'colors', message: `${x.use}: ${x.from} becomes ${x.to} to stay readable` }); }
+  if (dealer) { // the picture of a product: its own, else that of the nearest range that holds it
+    const photo = (x) => (x?.media ?? []).find((m) => (m.role ?? 'photo') === 'photo' && /\.(png|jpe?g|webp|svg)$/i.test(m.path))?.path, near = new Map(), walk = (l, above) => { for (const g of l ?? []) { const p = photo(g) ?? above; for (const id of g.products ?? []) if (!near.has(id)) near.set(id, p); walk(g.ranges, p); } }; walk(node.pkg.document.ranges);
+    for (const p of liquid.options.globals.tariff.products) { const f = photo(node.pkg.document.products[p.id]) ?? near.get(p.id); p.photo = f ? localImage(f) : null; }
+    const all = [...new Set(liquid.options.globals.tariff.products.map((p) => p.photo).filter(Boolean))], step = Math.max(1, Math.floor(all.length / 3)); forTemplates.cover_pictures = [0, step, 2 * step].map((i) => all[i]).filter((x, i, l) => x && l.indexOf(x) === i);
+  }
   const visible = Object.fromEntries(Object.entries(settings).filter(([k]) => !k.startsWith('_')));
   const modelInfo = settings._model ? { id: settings._model.id, label: settings._model.label ? api.tariff.lib(settings._model.label) : settings._model.id, pattern: settings._model.pattern ?? null, scopes: settings._model.scopes ?? [] } : { id: path.basename(settings._dirs[0]), label: settings.name ?? '', pattern: null, scopes: [] };
   // the margin boxes of a page cannot read the variables of :root: their font, size, colour and margins are resolved here (theme.js), from the sheets in the order of the document
@@ -207,8 +279,10 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   // what a template receives (Part 3 §5.5): settings, layout, theme, show, footer, logo, format, model, scope, lang, market, tax, paper, report, data, ...
   // the logo is an image of the model or of the package: copied with the others, wherever the settings write it from (the model, print/, the package)
   const logoFile = settings.logo && !/^data:/i.test(settings.logo) && !path.isAbsolute(settings.logo) ? [...settings._dirs, printDir, ...imageDirs].filter(Boolean).map((d) => variant(path.join(d, settings.logo))).find(isFile) : null;
-  const logo = logoFile ? (guard.check(logoFile) ? copy(logoFile) : null) : settings.logo ?? null;
-  const globalsOf = (paperOf, extra = {}) => ({ pagevars, variables, show: settings.show ?? {}, paper: paperOf, css, footer: settings.footer ?? {}, header: settings.header ?? {}, logo, theme: settings.theme ?? {}, format: settings.format ?? {}, layout: settings.layout ?? {}, settings: visible, lang, market: marketOpt ?? settings.market ?? tariffDoc?.defaultMarket ?? null, tax: taxOpt ?? settings.tax ?? 'excl', model: modelInfo, scope, product: productObj, range: rangeObj, selection, report: { errors: api.errors }, data, gallery: api.options.images?.galleries ?? [], model_name: settings.name ?? '', ...extra });
+  // without a logo in the model, the one of the tariff: the first medium of the supplier with the role `icon` (Part 5 §5.1)
+  const supplierLogo = () => { const m = dealer && (node.pkg.document.supplier?.media ?? []).find((x) => x.role === 'icon'), f = m && path.join(pkgDir, m.path); return f && isFile(f) && guard.check(f) ? copy(f) : null; };
+  const logo = dealer && !dealer.brand.supplier ? null : logoFile ? (guard.check(logoFile) ? copy(logoFile) : null) : settings.logo ?? supplierLogo();
+  const globalsOf = (paperOf, extra = {}) => ({ ...forTemplates, pagevars, variables, show: settings.show ?? {}, paper: paperOf, css, footer: settings.footer ?? {}, header: settings.header ?? {}, logo, theme: settings.theme ?? {}, format: settings.format ?? {}, layout: settings.layout ?? {}, settings: visible, lang, market: marketOpt ?? settings.market ?? tariffDoc?.defaultMarket ?? null, tax: taxOpt ?? settings.tax ?? 'excl', model: modelInfo, scope, product: productObj, range: rangeObj, selection, report: { errors: api.errors }, data, gallery: api.options.images?.galleries ?? [], model_name: settings.name ?? '', ...extra });
   // 5. render: a Liquid template, or Markdown pages each wrapped in the base layout
   const jobs = []; // { source (a .md file or a template name), paper }
   if (settings._model?.pages !== undefined && (!Array.isArray(settings._model.pages) || settings._model.pages.some((x) => typeof x !== 'string'))) throw new Error(`the model "${settings._model.id}": \`pages\` must be an array of file names (one Markdown file per page), not ${typeof settings._model.pages === 'string' ? 'a text' : 'that'} (print/manifest.json, schema of Part 3 §2)`);
@@ -247,6 +321,7 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
       html = `<!doctype html>\n<html lang="${lang}"><head><meta charset="utf-8"><title>${docTitle}</title></head><body><div class="oqf-error" role="alert" data-oqf-error="${code}"><strong>OQF error</strong> ${message.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</div></body></html>`;
     }
     if (guard.refused.length) throw outsideError(guard.refused);
+    if (dealer && dealer.prices !== 'none') html = html.replace(/<html\b/i, `<html data-oqf-prices="${dealer.prices}"`); // Part 5 §9.3: the check asks for sale prices
     // the fields of the output, written by the tag or by hand: a calculation of §11.3 only, and the rights of the model (rule P8)
     const specs = readFieldSpecs(html);
     specs.forEach(assertFieldSpec);
@@ -261,6 +336,19 @@ export async function build({ package: pkgPath, model, paper, out, language, ima
   const unresolved = api.unresolvedRules(); // an image rule that gives no file is a finding, not a silence (§9.3)
   for (const x of unresolved) api.errors.push({ function: 'images.rules', code: 'image-rule-unresolved', message: `the image rule for ${x.product ?? x.value ?? JSON.stringify(x)} gives no file${x.file ? ` ("${x.file}" is not found)` : ' (no `file`)'}` });
   const report = { package: tariffDoc.id, model: settings._model?.id ?? path.basename(settings._dirs[0]), paper: pap.token, amounts: (all.match(/data-amount="/g) ?? []).length, images: { rules_unresolved: unresolved, placed: api.imageReport.placed.length, distinct: api.imageReport.distinct.size, missing: api.imageReport.missing.length, missing_detail: api.imageReport.missing.map((d) => d.words?.join(' ') ?? d.file ?? JSON.stringify(d)).slice(0, 40) }, errors: api.errors, pages: parts.map((x) => ({ id: x.id, paper: x.paper.token, amounts: (x.html.match(/data-amount="/g) ?? []).length })) };
+  if (dealer) {
+    // what the document does not do of what the edition asks: said, never hidden (Part 5 §9.1). A supplier's model may ignore an edition altogether.
+    const missing = (code, rule, message) => { dealer.notes.push({ code, rule, message }); if (rule) api.errors.push({ function: 'edition', code, message: `rule ${rule}: ${message}` }); };
+    const text = all.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), written = all.replace(/\\22 /g, '"');
+    if (!written.includes(dealer.source.reference)) missing('source', 'E4', 'the model does not write the version and the reference of the tariff on its pages');
+    if (dealer.company && !text.includes(dealer.company.name)) missing('brand', null, 'the model does not show the dealer');
+    for (const x of omitted) if (!text.includes(x)) missing('omitted', 'E5', `the model does not say that an option was left out: ${x}`);
+    const others = [...new Set([...all.matchAll(/<table class="oqf-grid\b[^>]*data-product="([^"]*)"/g)].map((m) => m[1]))].filter((p) => !dealer.products.has(p)); if (others.length) missing('products', 'E8', `the model prints products that the edition does not choose: ${others.join(', ')}`);
+    if (api.leftOut.length) dealer.notes.push({ code: 'left-out', message: `amounts of the supplier left out: ${[...new Set(api.leftOut)].join(', ')}` });
+    const left = namesLeft(`${text} ${docTitle}`, namesToFind({ supplier: node.pkg.document.supplier, signature: dealer.signature, company: dealer.hidden, network: dealer.network }));
+    if (left.length) missing('names-left', 'E12', `names that should not be there: ${left.map((x) => `"${x.text}" (${x.count})`).join(', ')}`);
+    report.edition = { signature: dealer.signature, right: dealer.right, prices: dealer.prices, products: dealer.products.size, notes: dealer.notes, names_left: left };
+  }
   fs.writeFileSync(path.join(out, 'report.json'), JSON.stringify(report, null, 1));
   return { html: first.html, report, settings, paper: first.paper, file: first.file, parts };
 }

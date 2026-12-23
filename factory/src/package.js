@@ -113,7 +113,7 @@ export function loadFactoryPackage(dir, options = {}) {
   const tariffFile = path.join(dir, 'tariff.json');
   const tariff = loadTariff(tariffFile);
   const fm = readJson(path.join(factoryDir, 'manifest.json'), 'factory/manifest.json');
-  if (fm.factory !== '0.3') throw new FactoryError('package', `factory/manifest.json is for version '${fm.factory}', this reader knows '0.3'`);
+  if (!['0.3', '0.4'].includes(fm.factory)) throw new FactoryError('package', `factory/manifest.json is for version '${fm.factory}', this reader knows '0.3' and '0.4'`);
   if (fm.target?.tariff !== tariff.document.tariff.id) throw new FactoryError('package', `the factory module targets tariff '${fm.target?.tariff}', the package carries '${tariff.document.tariff.id}'`, { rule: 'F4' });
 
   // F2 first: a path that leaves the package is named as such, not as a schema error

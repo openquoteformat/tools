@@ -10,7 +10,7 @@ import {
   effectiveDefinition,
   labelResolved,
   labelText,
-  roundingOf,
+  roundingOf, isSince
 } from './definition.js';
 import { Decimal, HUNDRED, ONE } from './decimal.js';
 import { evalExpr, isTrue, placeholderText, resolvePath, valuesEqual } from './evaluator.js';
@@ -163,7 +163,7 @@ export function evaluateItemIn(tariff, input, engine, options = {}) {
     result: {
       oqf: doc.oqf,
       tariff: { id: doc.tariff.id, version: doc.tariff.version },
-      ...(doc.oqf === '0.3' ? { currency: doc.tariff.currency } : {}), // a 0.3 result says its currency (section 12)
+      ...(isSince(doc.oqf, '0.3') ? { currency: doc.tariff.currency } : {}), // a result says, from 0.3, its currency (section 12)
       ...(ctx.market !== null ? { market: ctx.market } : {}),
       ...item.result,
     },

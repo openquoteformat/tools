@@ -17,8 +17,9 @@ Dependencies (accepted for this tool; the reader and the viewer stay at zero dep
 ```
 oqf print build    <package> [model] [--paper "A4 landscape"] [--out dir] [--language fr] [--images file.json] [--page page.md] [--rights enforce|warn|off]
                    [--scope s] [--product id] [--range id] [--market code] [--tax excl|incl] [--selection file.json]
+                   [--settings dealer-settings.json] [--edition edition.json|none] [--conditions conditions.json ...]
 oqf print pdf      <dir|file.html> [--engine chrome|gotenberg|paged] [--gotenberg <url>] [--out file.pdf] [--pdfa]
-oqf print check    <package> <dir|file.html> [--pdf file.pdf ...] [--language fr]      # exit code 3 on any gap
+oqf print check    <package> <dir|file.html> [--pdf file.pdf ...] [--language fr] [--settings …] [--edition …] [--conditions …]      # exit code 3 on any gap
 oqf print validate <package folder> [--model id]                                       # rules P1 to P9 (Part 3 §15), exit code 3
 oqf print fields   <in.pdf> <out.pdf> <page.html> [--no-calc]                          # PDF form fields from {% field %}
 oqf print preview  <package> [--port 8200]                                             # live preview of Markdown pages
@@ -30,6 +31,22 @@ oqf print engines  [--gotenberg <url>]                                          
 - `build`: with a package folder that has `print/manifest.json`, `model` is the id of a model of that module (the default model when absent). With any other package, `model` is a model folder, or absent for the built-in model `plain`. Writes `<template>.html`, `images/` and `report.json` in `--out`. A **page model** (`pages`, Part 3 §6.5) writes one HTML per Markdown page (each with its own paper: `paper`, or `page`, in its front matter, else the paper of the model) and `pages.json`; the footer `{pagination}` counts the pages of the whole model (a page is taken for one sheet). Fonts and images named by a relative `url()` in a style sheet are copied next to the HTML (and sent to Gotenberg). Every file read follows the language variants of `print/locales/<tag>/` (Part 3 §6.6: `fr-BE`, then `fr`, then the default language, then the base file). `--rights enforce` (default) refuses a template that calls a function whose rights the model does not declare (rule P8); `warn` reports it, `off` ignores it.
 - `pdf`: Chrome (DevTools `Page.printToPDF`, `preferCSSPageSize`) is the default engine. Gotenberg needs `--gotenberg <url>` or `GOTENBERG_URL`; a busy server (503) is retried. A folder that holds `pages.json` (a list of `{ "id", "html" }`) is printed page by page and merged, which gives mixed paper formats with every engine.
 - `check`: replays every `data-amount` through the reader and compares to the cent; looks for every printed amount in the text of each PDF; reports amounts that sit outside a mark (rule P9), declared `manual` amounts, broken links, page count and sizes, the hashes of `print/` (P3, P5) and visible errors. The report follows Part 3 §13.2. Any gap gives exit code 3.
+
+## The document of a dealer (Part 5, draft 0.4)
+
+A dealer prints a tariff with its favourites, its names, its logo and its **sale prices**, without touching the package:
+
+```
+oqf print build demo_shutters --settings dealer-settings.json --out out
+oqf print pdf   out/dealer.html --out price-list.pdf
+oqf print check demo_shutters out/dealer.html --pdf price-list.pdf --settings dealer-settings.json
+```
+
+- The settings file holds the company, the sale conditions and one edition per tariff; `--edition` and `--conditions` give them apart. An edition found inside a package (the module `edition`) is applied; `--edition none` ignores it.
+- The built-in model `dealer` is used unless `print.model` of the edition, or the command, names another one. It declares its options (cover, contents, page breaks, texts…) in `models/dealer/settings.json`.
+- A sale price is the one that the reader gives from the conditions (Part 1 §13). The purchase price, the discounts and the coefficients are dropped before anything can print them. The check needs the conditions to replay the prices; it writes them nowhere.
+- What is not applied is said (`edition` in `report.json`, and on the command line): a signature without the right to it, a missing company, colours changed to stay readable, names that remain in a document without the supplier. A model of the supplier may write its own logo and its own list of products: it ignores the edition for these, and the build says so and ends with the code 2.
+- Fixed texts exist in English, French, German and Dutch.
 
 ## A minimal `print/` folder
 

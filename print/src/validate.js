@@ -1,5 +1,6 @@
 // validate.js: the rules of the print module (Part 3 §15) that a program can check on a package folder, with the number of the rule.
 // `validatePrint(pkgDir)` reads the sources (P1 P2 P3 P4 P5 P6 P7 P8); `unmarkedAmounts(html)` is rule P9 on an output.
+import { optionProblems } from './options.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -141,6 +142,8 @@ export function validatePrint(pkgDir, { model } = {}) {
   const ids = new Set();
   for (const m of manifest.models ?? []) { if (ids.has(m.id)) v('P6', `models.${m.id}`, 'duplicate model id'); ids.add(m.id); if (m.pages !== undefined && (!Array.isArray(m.pages) || m.pages.some((x) => typeof x !== 'string'))) v('P6', `models.${m.id}.pages`, '`pages` is an array of file names (one Markdown file per page), not a text'); if (!!m.template === !!m.pages) v('P6', `models.${m.id}`, 'a model has either `template` or `pages`'); }
   if ((manifest.models ?? []).filter((m) => m.default).length > 1) v('P6', 'models', 'more than one default model');
+  // P6: the options that a model declares (Part 5 §7)
+  for (const m of manifest.models ?? []) { const f = path.join(printDir, m.path ?? `models/${m.id}/`, m.settings ?? 'settings.json'); if (fs.existsSync(f)) { let s = null; try { s = readJson(f); } catch { /* reported elsewhere */ } if (s) for (const x of optionProblems(s)) v('P6', `models.${m.id}.${x.path}`, x.message); } }
   // P6: the default paper is among `formats`, every token is a paper token, `extends` does not loop and points to a file (§3.3, §4.2)
   for (const m of manifest.models ?? []) {
     const page = { ...(manifest.page ?? {}), ...(m.page ?? {}) }, tokenOf = (t) => { try { return paperFormat(String(t)).token; } catch { return null; } };

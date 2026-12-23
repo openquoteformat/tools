@@ -1,7 +1,7 @@
 {
   "name": "@openquoteformat/reader",
-  "version": "0.3.0-draft",
-  "description": "Reference reader for the OpenQuote Format 0.3 specification (zero dependencies)",
+  "version": "0.4.0-draft",
+  "description": "Reference reader for the OpenQuote Format specification, versions 0.1 to 0.4 (zero dependencies)",
   "type": "module",
   "main": "src/index.js",
   "exports": { ".": "./src/index.js", "./browser": "./src/browser.js" },

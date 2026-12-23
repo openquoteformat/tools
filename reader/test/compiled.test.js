@@ -176,7 +176,7 @@ test('serialisation: header, hash, version check, invalidation', async () => {
   assert.equal(isCompiledCurrent(bytes, 'f'.repeat(64)), false);
   assert.equal(isCompiledCurrent(new Uint8Array([1, 2, 3]), 'x'), false);
   // another version of the reader: refused, to be compiled again
-  const other = new TextDecoder().decode(bytes).replace('"readerVersion":"0.3.0-draft"', '"readerVersion":"9.9.9"');
+  const other = new TextDecoder().decode(bytes).replace('"readerVersion":"0.4.0-draft"', '"readerVersion":"9.9.9"');
   assert.throws(() => loadCompiled(other), /compile the tariff again/);
   assert.equal(isCompiledCurrent(other, compiled.packageHash), false);
   // a modified tariff has another hash

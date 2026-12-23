@@ -1,6 +1,6 @@
 # @openquoteformat/print
 
-The print renderer of **OpenQuote Format 0.2** (Part 3 of the specification). From a tariff package and a print model it writes an HTML document where **every amount is asked of the reader** and marked (`data-amount`), turns it into a PDF with the engine you choose, then **checks** that the document says what the tariff says.
+The print renderer of **OpenQuote Format** (Part 3 of the specification, from version 0.2; and Part 5, the documents of a dealer, draft 0.4). From a tariff package and a print model it writes an HTML document where **every amount is asked of the reader** and marked (`data-amount`), turns it into a PDF with the engine you choose, then **checks** that the document says what the tariff says.
 
 JavaScript (ES modules), Node 22 or later. The library (`src/print.js`) imports nothing from Node and runs in a browser with the reader's browser entry; the command line and the PDF engines are Node only.
 

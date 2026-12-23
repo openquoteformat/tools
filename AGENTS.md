@@ -4,7 +4,7 @@ Read this first if you are an AI coding agent working in this repository.
 
 ## Purpose
 
-Reference implementation of the OpenQuote Format (OQF) 0.1: a reader/validator/evaluator with the CLI `oqf` (`reader/`), and a local web viewer `oqf-view` (`viewer/`). The reader is written only from the specification text; where the code and the specification differ, the specification (in the `spec` repository) wins and the difference is a bug in one of them.
+Reference implementation of the OpenQuote Format (OQF), versions 0.1 to 0.4: a reader/validator/evaluator with the CLI `oqf` (`reader/`), and a local web viewer `oqf-view` (`viewer/`). The reader is written only from the specification text; where the code and the specification differ, the specification (in the `spec` repository) wins and the difference is a bug in one of them.
 
 ## Repository map
 

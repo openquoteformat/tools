@@ -2,7 +2,7 @@
 
 > English: [README.md](README.md)
 
-Le moteur d'impression d'**OpenQuote Format 0.2** (partie 3 de la spécification). À partir d'un paquet de tarif et d'un modèle d'impression, il écrit un document HTML où **chaque montant est demandé au lecteur** et marqué (`data-amount`), le transforme en PDF avec le moteur de votre choix, puis **contrôle** que le document dit ce que dit le tarif.
+Le moteur d'impression d'**OpenQuote Format** (partie 3 de la spécification, depuis la version 0.2 ; et partie 5, les documents du revendeur, brouillon 0.4). À partir d'un paquet de tarif et d'un modèle d'impression, il écrit un document HTML où **chaque montant est demandé au lecteur** et marqué (`data-amount`), le transforme en PDF avec le moteur de votre choix, puis **contrôle** que le document dit ce que dit le tarif.
 
 JavaScript (modules ES), Node 22 ou plus. La bibliothèque (`src/print.js`) n'importe rien de Node et tourne dans un navigateur ; la ligne de commande et les moteurs PDF sont réservés à Node.
 

@@ -25,7 +25,7 @@ import { parseMessage } from './icu.js';
 import { sha256Hex } from './sha256.js';
 
 /** Version of this reader: a compiled tariff written by another version is refused (it is compiled again). */
-export const READER_VERSION = '0.3.0-draft';
+export const READER_VERSION = '0.4.0-draft';
 /** Version of the layout of a serialised compiled tariff. */
 export const COMPILED_FORMAT = 1;
 

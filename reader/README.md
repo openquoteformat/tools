@@ -1,6 +1,6 @@
 # OpenQuote Format reference reader
 
-A reader for **OpenQuote Format**, versions 0.1, 0.2 and the drafts 0.3 and 0.4, written only from the specification
+A reader for **OpenQuote Format**, versions 0.1 to 0.4 (the current one), written only from the specification
 (the `spec` repository, `spec/spec/`). JavaScript (ES modules), Node 22 or later (developed on Node 26),
 **no dependencies**, no build step. It writes its structure checks by hand, so they are compared with the
 JSON schemas (`schemas/<version>/check.mjs` in the `spec` repository, section "e"): every wrong tariff the schemas refuse, the reader refuses too.
@@ -104,7 +104,7 @@ const text = describe(tariff.document.products.p, 'simple', 'en', tariff);
 const patch = diffVisual(previousResult, nextResult);       // [{ op, path: '/visual/...', value? }]
 ```
 
-### The edition of a dealer (Part 5, draft 0.4)
+### The edition of a dealer (Part 5)
 
 `validateEdition(edition, tariff?)` and `validateDealerSettings(settings)` check the two documents; an error carries the number of its rule. `signatureOf({ tariff, conditions, declaration, company, signature })` says who may sign, `whiteLabelOf(conditions, date)` what the supplier decided for this dealer. `dealerName(names, key, language, defaultLanguage, languages)` gives the name of the dealer for a text, `markedBy(edition, tariff)` its favourites and what it leaves out, `packageEdition({ manifest, paths, read })` the edition inside a package given to somebody. None of them computes a price, and an evaluation never reads an edition.
 

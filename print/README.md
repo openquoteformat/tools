@@ -1,6 +1,6 @@
 # @openquoteformat/print
 
-The print renderer of **OpenQuote Format** (Part 3 of the specification, from version 0.2; and Part 5, the documents of a dealer, draft 0.4). From a tariff package and a print model it writes an HTML document where **every amount is asked of the reader** and marked (`data-amount`), turns it into a PDF with the engine you choose, then **checks** that the document says what the tariff says.
+The print renderer of **OpenQuote Format** (Part 3 of the specification, from version 0.2; and Part 5, the documents of a dealer, from 0.4). From a tariff package and a print model it writes an HTML document where **every amount is asked of the reader** and marked (`data-amount`), turns it into a PDF with the engine you choose, then **checks** that the document says what the tariff says.
 
 JavaScript (ES modules), Node 22 or later. The library (`src/print.js`) imports nothing from Node and runs in a browser with the reader's browser entry; the command line and the PDF engines are Node only.
 
@@ -32,7 +32,7 @@ oqf print engines  [--gotenberg <url>]                                          
 - `pdf`: Chrome (DevTools `Page.printToPDF`, `preferCSSPageSize`) is the default engine. Gotenberg needs `--gotenberg <url>` or `GOTENBERG_URL`; a busy server (503) is retried. A folder that holds `pages.json` (a list of `{ "id", "html" }`) is printed page by page and merged, which gives mixed paper formats with every engine.
 - `check`: replays every `data-amount` through the reader and compares to the cent; looks for every printed amount in the text of each PDF; reports amounts that sit outside a mark (rule P9), declared `manual` amounts, broken links, page count and sizes, the hashes of `print/` (P3, P5) and visible errors. The report follows Part 3 §13.2. Any gap gives exit code 3.
 
-## The document of a dealer (Part 5, draft 0.4)
+## The document of a dealer (Part 5)
 
 A dealer prints a tariff with its favourites, its names, its logo and its **sale prices**, without touching the package:
 

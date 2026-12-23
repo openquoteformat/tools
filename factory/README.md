@@ -1,6 +1,6 @@
 # @openquoteformat/factory
 
-The factory module of **OpenQuote Format 0.3** (Part 4 of the specification, working draft). From an order and a package it writes a **fill plan** (which supplier order forms are needed, which lines each one has, what every box holds and where each value comes from), draws the forms as HTML and as PDF forms with real fields, and **checks** that a PDF says what the plan says.
+The factory module of **OpenQuote Format** (Part 4 of the specification, from version 0.3). From an order and a package it writes a **fill plan** (which supplier order forms are needed, which lines each one has, what every box holds and where each value comes from), draws the forms as HTML and as PDF forms with real fields, and **checks** that a PDF says what the plan says.
 
 JavaScript (ES modules), Node 22 or later. The planner (`src/plan.js` and the modules it uses) imports nothing from Node and runs in a browser; the scripts of a package run in a QuickJS (WebAssembly) sandbox; the renderer, the check and the command line are Node only.
 

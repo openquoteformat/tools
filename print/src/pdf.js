@@ -429,9 +429,13 @@ export async function renderPdf(html, out, { engine = 'chrome', gotenberg, passe
   await one(html, pass1);
   const pages = await destinationPages(pass1);
   const total = (await loadPdf(fs.readFileSync(pass1))).getPageCount();
+  // an id can hold accents ("sécurité"): in the PDF its name may be written as bytes of UTF-8 or percent-encoded
+  const plain = (k) => { for (const f of [(x) => decodeURIComponent(x), (x) => Buffer.from(x, 'latin1').toString('utf8')]) { try { const v = f(k); if (v !== k && !v.includes('\uFFFD')) return v; } catch { /* not written that way */ } } return k; };
+  const byId = new Map(); for (const [k, n] of Object.entries(pages)) { byId.set(k, n); if (!byId.has(plain(k))) byId.set(plain(k), n); }
+  const pageOf = (id) => byId.get(id) ?? byId.get(plain(id)) ?? '?';
   fs.writeFileSync(html2, src
-    .replace(/(<a [^>]*href="#([\w-]+)"[^>]*>[\s\S]*?<\/a>)<span class="pg"><\/span>/g, (m, a, id) => `${a}<span class="pg">${pages[id] ?? '?'}</span>`)
-    .replace(/(<a class="oqf-pgref" id="([\w-]+)" href="#[\w-]+">)\?(<\/a>)/g, (m, a, id, z) => `${a}${pages[id] ?? '?'}${z}`)
+    .replace(/(<a [^>]*href="#([^"]+)"[^>]*>[\s\S]*?<\/a>)<span class="pg"><\/span>/g, (m, a, id) => `${a}<span class="pg">${pageOf(id)}</span>`)
+    .replace(/(<a class="oqf-pgref" id="([\w-]+)" href="#[^"]+">)\?(<\/a>)/g, (m, a, id, z) => `${a}${pageOf(id)}${z}`)
     .replace(/(<span class="oqf-pgtotal">)\?(<\/span>)/g, `$1${total}$2`));
   await one(html2, out);
   const stable = JSON.stringify(await destinationPages(out)) === JSON.stringify(pages);

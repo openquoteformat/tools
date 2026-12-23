@@ -19,10 +19,10 @@ This repository is one of the repositories of the project:
 | [reader/](reader/) | `@openquoteformat/reader`: validates a tariff, evaluates a configuration, runs conformance cases, checks orders, runs a price bench. CLI `oqf`. JavaScript (ES modules), **no dependency**, Node 22 or later |
 | [viewer/](viewer/) | `@openquoteformat/viewer`: a local web page (CLI `oqf-view`) to try a tariff, see the price, and build a price bench. No dependency, nothing loaded from the network |
 | [viewer-html/](viewer-html/) | `@openquoteformat/viewer-html`: the viewer and configurator of the [website](https://openquoteformat.org/viewer/), one HTML file that works offline; favourites, names and settings of a dealer |
-| [print/](print/) | `@openquoteformat/print`: price lists, product sheets and catalogues as PDF, with a check that asks the reader for every printed amount again; the documents of a dealer (draft 0.4). Command `oqf print` |
-| [factory/](factory/) | `@openquoteformat/factory`: the order forms of a supplier, filled from an order, as PDF forms (draft 0.3). Command `oqf factory` |
+| [print/](print/) | `@openquoteformat/print`: price lists, product sheets and catalogues as PDF, with a check that asks the reader for every printed amount again; the documents of a dealer. Command `oqf print` |
+| [factory/](factory/) | `@openquoteformat/factory`: the order forms of a supplier, filled from an order, as PDF forms. Command `oqf factory` |
 
-The tools read the versions 0.1, 0.2 and the drafts 0.3 and 0.4 of the format.
+The tools read the versions 0.1 to 0.4 of the format; 0.4 is the current one.
 
 ## Quick start
 

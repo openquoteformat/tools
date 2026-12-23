@@ -138,6 +138,15 @@ for (const engine of ENGINES) {
 }
 
 // a Chrome that does not answer in time fails the job (it is never waited for forever) and is closed
+test('Chrome: a contents entry whose id has accents gets its page number', { skip: !(available.chrome && hasPoppler()) && 'Chrome or poppler not available here', timeout: 60000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oqf-accents-')), html = path.join(dir, 'a.html'), pdf = path.join(dir, 'a.pdf'), ids = ['reglages', 'sécurité', 'p-règles-été'];
+  try {
+    fs.writeFileSync(html, `<!doctype html><html lang="fr"><meta charset="utf-8"><title>t</title><ol>${ids.map((id) => `<li><a href="#${id}">entry</a><span class="pg"></span></li>`).join('')}</ol>${ids.map((id) => `<h1 id="${id}" style="break-before:page">x</h1>`).join('')}</html>`);
+    await renderPdf(html, pdf);
+    assert.deepEqual([...execFileSync('pdftotext', ['-l', '1', pdf, '-'], { encoding: 'utf8' }).matchAll(/entry\s*(\d|\?)/g)].map((m) => m[1]), ['2', '3', '4']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('Chrome: a step without answer fails within OQF_CDP_TIMEOUT', { skip: !available.chrome && 'Chrome not available here', timeout: 60000 }, () => {
   const dir = path.join(work, 'cdp-timeout'); fs.mkdirSync(dir, { recursive: true });
   const html = path.join(dir, 'a.html'); fs.writeFileSync(html, '<!doctype html><p>a</p>');
